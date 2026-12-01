@@ -1,19 +1,19 @@
 import {throwText as t} from './throw-lessons.js';
 import {createThrowRenderer} from './throw-render.js';
 import {sampleGround,sampleGroundRest,groundDemoFrame} from './ground-motion.js';
+import {positionCamera,POSITION_DURATION,sampleGroundPosition} from './ground-position-motion.js';
 import {GroundProgress} from './ground-practice.js';
 import {createPracticeTracker} from './practice-tracking.js';
 import {createCameraPlayback} from './camera-playback.js';
 import {connectPhoneCamera,cancelPhoneCamera,releaseCamera,onCameraEnded} from './phone-camera-host.js';
 
 const groundAngles={
- ude:{angle:[2.7,.50],top:[0,Math.PI/2],side:[-1.1,.32]},
- kesa:{angle:[.55,.95],top:[0,1.50],side:[1.4,.35]},
+ angle:[2.7,.50],top:[0,Math.PI/2],side:[-1.1,.32],
 };
 
 export function groundView(kesa,view,aspect){
- const [yaw,pitch]=groundAngles[kesa?'kesa':'ude'][view];
- if(kesa)return {yaw,pitch,center:[0,.30,-.02],extent:2.6};
+ if(kesa)return positionCamera('kesa-gatame',view,aspect);
+ const [yaw,pitch]=groundAngles[view];
  // Keep the arm area legible in both the wide demo and square camera inset.
  return {yaw,pitch,center:[-.29,.38,-.25],extent:Math.max(1.27,1.55/aspect)};
 }
@@ -86,7 +86,8 @@ export function openGroundLesson(lesson){
   const demoStage=Math.min(2,Math.floor(time));
   const fresh=ready&&now-lastResult<350&&!document.hidden?data:null;
   const state=demo?{stage:demoStage}:game.update(fresh?.points,fresh?.hands,video.videoHeight/(video.videoWidth||1),now,ready&&now>=startAt&&!document.hidden);
-  const pose=demoFrame?.resting?sampleGroundRest():sampleGround(lesson.id,time);
+  const pose=kesa&&demo?sampleGroundPosition(lesson.id,time*POSITION_DURATION/3):
+   demoFrame?.resting?sampleGroundRest():sampleGround(lesson.id,time);
   root.classList.toggle('ground-practice',!demo);root.classList.toggle('ground-kesa',kesa);
   if(!demo&&!kesa){if(scene.parentElement!==$('ground-inset'))$('ground-inset').append(scene);}
   else if(scene.parentElement!==stageNode)stageNode.prepend(scene);

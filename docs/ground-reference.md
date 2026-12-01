@@ -29,3 +29,23 @@ The 3D models are original instructional approximations, not motion capture or
 official Kodokan models. Kesa practice uses an unmodified landscape camera view
 with a fixed 2D reference in its lower-right corner. Ude practice shows the lying
 opponent and colored reference arms beside the unmodified camera image.
+
+## Four hold demonstrations
+
+Screened 100 public video candidates across the four holds. MediaPipe processed
+887 sampled frames from 92 playable videos. In 65 frames from 38 videos, it found
+two distinct people with at least three visible torso landmarks and two visible
+leg landmarks each. Visual review excluded introductions, other techniques and
+repeated footage from the pose references.
+
+| Technique | Sources with usable detections | Visual comparison |
+| --- | --- | --- |
+| Kesa-gatame | [Kodokan](https://www.youtube.com/watch?v=NDaQuJOFBYk), [Efficient Judo](https://www.youtube.com/watch?v=3UnJa3bn0h8) | Diagonal torso and split-leg support |
+| Kuzure-kesa-gatame | [Kodokan](https://www.youtube.com/watch?v=Q2fb9jaoUFQ), [Korean demonstration](https://www.youtube.com/watch?v=f8xBH7N8KyM), [Judo Básico](https://www.youtube.com/watch?v=6ggYO18mwJE) | Outward step, return of the foot, and lower torso |
+| Yoko-shiho-gatame | [Yoko Shiho Gatame](https://www.youtube.com/watch?v=Y42wALvGKvU), [Judo Básico](https://www.youtube.com/watch?v=f012MLrLtGE) | Torso crosses the partner's lengthwise axis |
+| Tate-shiho-gatame | [Tate Shiho Gatame](https://www.youtube.com/watch?v=Fv7YpX-qei8), [Judo Básico](https://www.youtube.com/watch?v=xCmxHapPwow) | Both torsos follow the same axis |
+
+The Kodokan [Yoko](https://www.youtube.com/watch?v=TT7XJVSEQxA) and
+[Tate](https://www.youtube.com/watch?v=55-rFmBx53g) videos were also used for
+visual comparison. The 3D rig positions use the visible poses as references.
+The scene holds the final pose for inspection from three viewpoints.
