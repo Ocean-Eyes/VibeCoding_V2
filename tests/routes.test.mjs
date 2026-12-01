@@ -25,14 +25,21 @@ test('every published subpage has an exact production rewrite and valid parent',
  assert.equal(new Set(ROUTES.map(r=>r.path)).size,ROUTES.length);
 });
 
-test('joint locks publish the Juji-gatame overview and hide the archived lesson',()=>{
+test('joint locks publish the Juji-gatame demo and hide the archived lesson',()=>{
  const jointLocks=GROUND_LESSONS.filter(lesson=>lesson.group==='kansetsu-waza');
  assert.equal(jointLocks.length,1);
  assert.equal(jointLocks[0].name,'팔가로누워꺾기');
- assert.equal(jointLocks[0].overviewOnly,true);
+ assert.equal(jointLocks[0].demoOnly,true);
  assert.equal(lessonPath('juji-gatame'),'/katame-waza/kansetsu-waza/juji-gatame');
  assert.equal(resolveRoute(lessonPath('juji-gatame')).parent,'/katame-waza/kansetsu-waza');
  assert.equal(resolveRoute('/katame-waza/kansetsu-waza/ude-garami'),null);
  assert.equal(lessonPath('ude-garami'),undefined);
  assert.equal(resolveRoute('/katame-waza/osaekomi-waza/kesa-gatame').lesson,'kesa-gatame');
+});
+
+test('the pin menu keeps Kesa-gatame first and publishes the three new demonstrations',()=>{
+ const holds=GROUND_LESSONS.filter(lesson=>lesson.group==='osaekomi-waza');
+ assert.deepEqual(holds.map(lesson=>lesson.name),['곁누르기','곁고쳐누르기','가로누르기','세로누르기']);
+ assert.deepEqual(holds.map(lesson=>!!lesson.demoOnly),[false,true,true,true]);
+ for(const {id} of holds)assert.equal(lessonPath(id),'/katame-waza/osaekomi-waza/'+id);
 });

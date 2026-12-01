@@ -69,8 +69,19 @@ async function openGround(t){
  active=t;const request=++lessonRequest;
  $('practice-screen').hidden=$('belt-screen').hidden=$('baemilgi-screen').hidden=true;$('throw-screen').hidden=false;$('back-menu').hidden=false;
  document.title=`${t.name} · Just Judo`;window.scrollTo(0,0);
- if(t.overviewOnly){
-  $('throw-screen').innerHTML=`<header class="throw-heading"><div><div class="eyebrow">${t.roman}</div><h1>${t.name}</h1><p>${t.description}</p></div><span class="throw-kanji" lang="ja">${t.kanji}</span></header>`;
+ if(t.demoOnly){
+  const root=$('throw-screen');
+  root.innerHTML=`<header class="throw-heading"><div><div class="eyebrow">${t.roman}</div><h1>${t.name}</h1></div><span class="throw-kanji" lang="ja" aria-hidden="true">${t.kanji}</span></header>`;
+  try{
+   const {openGroundPositionDemo}=await import('./ground-position-demo.js');
+   if(request===lessonRequest)openGroundPositionDemo(root,t);
+  }catch(error){
+   if(request===lessonRequest){
+    const status=document.createElement('p');status.setAttribute('role','status');
+    status.textContent=throwText('3D 시연을 불러오지 못했습니다.','Could not load the 3D demonstration.');root.append(status);
+   }
+   console.error(error);
+  }
   return;
  }
  $('throw-screen').textContent=throwText('준비 중…','Loading…');

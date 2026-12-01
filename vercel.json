@@ -14,6 +14,18 @@
       "destination": "/practice.html"
     },
     {
+      "source": "/katame-waza/osaekomi-waza/kuzure-kesa-gatame",
+      "destination": "/practice.html"
+    },
+    {
+      "source": "/katame-waza/osaekomi-waza/yoko-shiho-gatame",
+      "destination": "/practice.html"
+    },
+    {
+      "source": "/katame-waza/osaekomi-waza/tate-shiho-gatame",
+      "destination": "/practice.html"
+    },
+    {
       "source": "/phone-camera",
       "destination": "/phone-camera.html"
     },
