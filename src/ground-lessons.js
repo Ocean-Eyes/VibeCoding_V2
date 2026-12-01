@@ -5,7 +5,7 @@ export const GROUND_LESSONS=[
  steps:[t('오른손으로 상대 오른쪽 손목 잡기','Right hand: grip the opponent’s right wrist'),t('왼손을 팔 밑으로 넣고 내 오른팔 잡기','Left hand: thread underneath and grip your right forearm'),t('손목을 고정하고 왼팔 들어 올리기','Keep the wrist fixed and lift your left arm')]},
  */
  {id:'juji-gatame',group:'kansetsu-waza',name:t('팔가로누워꺾기','Juji-gatame'),
-  roman:'Ude-hishigi-juji-gatame',kanji:'腕挫十字固',available:true,overviewOnly:true,
+  roman:'Ude-hishigi-juji-gatame',kanji:'腕挫十字固',available:true,demoOnly:true,
   description:t('유도의 굳히기본 중 팔꿈치를 제어하는 꺾기 기술입니다.','A judo groundwork technique that controls the elbow joint.')},
  {id:'kesa-gatame',group:'osaekomi-waza',name:t('곁누르기','Kesa-gatame'),roman:'Kesa-gatame',kanji:'袈裟固',available:true,description:t('옆자리 → 팔 감싸기 → 자세 유지','Sit alongside → wrap the arms → hold'),video:'NDaQuJOFBYk',
  steps:[t('상대 옆에 앉아 다리 벌리기','Sit alongside with legs spread'),t('오른팔로 머리 감싸고 왼손으로 소매 잡기','Wrap the head with your right arm; hold the sleeve with your left'),t('자세 유지','Hold the position')]}

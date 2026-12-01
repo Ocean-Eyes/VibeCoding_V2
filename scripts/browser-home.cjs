@@ -17,8 +17,17 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
   await page.locator('#start').click();
   await page.waitForURL(base+path);await page.locator(screen).waitFor({state:'visible'});
   if(group==='kansetsu'){
+   await page.locator('#judo-stop-canvas').waitFor({state:'visible'});
    assert.equal(await page.locator(screen+' h1').innerText(),'팔가로누워꺾기');
    assert.equal(await page.locator('#ground-scene,#ground-start,#ground-phone').count(),0);
+   await page.waitForFunction(()=>Number(document.querySelector('#judo-stop-canvas')?.dataset.time)>.1);
+   await page.locator('#judo-stop-play').click();
+   const time=await page.locator('#judo-stop-canvas').getAttribute('data-time');
+   await page.waitForTimeout(180);
+   assert.equal(await page.locator('#judo-stop-canvas').getAttribute('data-time'),time);
+   await page.locator('#judo-stop-restart').click();
+   await page.waitForFunction(()=>Number(document.querySelector('#judo-stop-canvas')?.dataset.time)===4.4);
+   assert.match(await page.locator('#judo-stop-status').innerText(),/동작 중단/);
   }else await page.locator(screen+' canvas:visible').first().waitFor({state:'visible'});
   if(screen==='#belt-screen')await page.waitForFunction(()=>document.querySelector('#belt-canvas').dataset.sourceState==='ready');
   await page.waitForFunction(()=>document.querySelector('.lesson-atmosphere')?.dataset.shader==='ready');
