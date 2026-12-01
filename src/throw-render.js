@@ -1,5 +1,5 @@
 import {add,sub,mul,unit,cross,dot} from './throw-motion.js';
-import {BODY_SIZE,JACKET_ROWS,horizontalForward,tubeBody,ellipsoidBody} from './throw-body.js';
+import {BODY_SIZE,JACKET_ROWS,TROUSER_SEAT_RADII,horizontalForward,tubeBody,ellipsoidBody,trouserRings} from './throw-body.js';
 
 const WHITE=[.88,.91,.91],BLUE=[.23,.48,.62],SKIN=[.78,.61,.46],BELT=[.075,.09,.10],GOLD=[.91,.68,.32];
 const circle=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
@@ -103,14 +103,30 @@ function hand(out,arm,rig,grasp,side,color=SKIN,reference=false){
  const thumb=side==='right'?-1:1;
  tube(out,at(thumb*.026,-.010,0),at(thumb*.033,-.009,.023),.010,.009,color,8);tube(out,at(thumb*.033,-.009,.023),at(thumb*.012,-.008,.040),.009,.007,color,8);
 }
+function trousers(out,leg,color){
+ const rings=trouserRings(leg);
+ for(let i=1;i<rings.length;i++)for(let j=0;j<rings[i].length;j++){
+  const k=(j+1)%rings[i].length;
+  const [a,b,c,d]=[rings[i-1][j],rings[i][j],rings[i][k],rings[i-1][k]];
+  triangle(out,a.point,b.point,c.point,color,[a.normal,b.normal,c.normal]);
+  triangle(out,a.point,c.point,d.point,color,[a.normal,c.normal,d.normal]);
+ }
+ const cuff=rings.at(-1);
+ for(let j=0;j<cuff.length;j++)triangle(out,leg.end,cuff[j].point,cuff[(j+1)%cuff.length].point,color);
+}
 function person(out,rig,color,performer=false,grasps=null,prefix='person'){
  out.part=prefix+'.body';
  const basis=[rig.right,rig.up,rig.forward];
+ if(rig.trousers)ellipsoid(out,rig.at(0,-.055),TROUSER_SEAT_RADII,basis,color);
  for(const [side,leg] of Object.entries(rig.legs)){
-  tube(out,leg.root,leg.joint,...BODY_SIZE.thigh,color);tube(out,leg.joint,leg.end,...BODY_SIZE.shin,color);ellipsoid(out,leg.joint,[.085,.085,.085],basis,color);
-  const flatForward=horizontalForward(rig.yaw);
+  if(rig.trousers&&!out.shapes)trousers(out,leg,color);
+  else{
+   tube(out,leg.root,leg.joint,...BODY_SIZE.thigh,color);tube(out,leg.joint,leg.end,...BODY_SIZE.shin,color);ellipsoid(out,leg.joint,[.085,.085,.085],basis,color);
+  }
+  const flatForward=horizontalForward(leg.footYaw??rig.yaw);
+  const footRight=leg.footYaw===undefined?rig.right:cross(flatForward,[0,1,0]);
   const foot=add(leg.end,add(mul(flatForward,.065),[0,-.027,0]));
-  ellipsoid(out,foot,BODY_SIZE.foot,[rig.right,[0,1,0],flatForward],SKIN);
+  ellipsoid(out,foot,BODY_SIZE.foot,[footRight,[0,1,0],flatForward],SKIN);
  }
  jacket(out,rig,color);
  tube(out,rig.at(0,.48),rig.neck,.065,.06,SKIN);

@@ -13,6 +13,7 @@ for(const {id} of GROUND_LESSONS.filter(lesson=>lesson.demoOnly||lesson.id==='ke
  const sample=time=>sampleGroundPosition(id,time);
  const ready=sample(0);
  const kuzure=id==='kuzure-kesa-gatame';
+ const kesa=id==='kesa-gatame';
  const juji=id==='juji-gatame';
  const end=sample(POSITION_DURATION);
  if(kuzure)test('Kuzure-kesa-gatame lowers the torso after stepping out and holds the settled pose',()=>{
@@ -26,6 +27,7 @@ for(const {id} of GROUND_LESSONS.filter(lesson=>lesson.demoOnly||lesson.id==='ke
   assert(Math.abs(end.tori.legs.right.end[1]-ready.tori.legs.right.end[1])<1e-9);
   assert(end.tori.head[1]<ready.tori.head[1]-.7);
   assert(end.tori.lean>1.2);
+  assert(end.uke.arms.right.root[0]-end.uke.arms.right.end[0]>.45);
   assert.deepEqual(end.tori.head,settled.tori.head);
   assert.deepEqual(end.tori.arms,settled.tori.arms);
   assert.equal(sample(-1).time,0);
@@ -44,8 +46,30 @@ for(const {id} of GROUND_LESSONS.filter(lesson=>lesson.demoOnly||lesson.id==='ke
   assert(Math.abs(end.tori.head[0]-end.uke.head[0])<.20);
   const axis=rig=>unit([rig.up[0],0,rig.up[2]]);
   const alignment=Math.abs(dot(axis(end.tori),axis(end.uke)));
-  if(id==='tate-shiho-gatame')assert(alignment>.97,'the two torsos lie along the same axis');
-  if(id==='yoko-shiho-gatame')assert(alignment<.16,'the two torsos lie across one another');
+  if(id==='tate-shiho-gatame'){
+   assert(alignment>.97,'the two torsos lie along the same axis');
+   assert(end.tori.head[1]<.53);
+  }
+  if(id==='yoko-shiho-gatame'){
+   assert(alignment<.16,'the two torsos lie across one another');
+   assert(end.tori.head[1]<.44);
+  }
+  if(kesa){
+   assert(end.uke.arms.left.end[0]-end.uke.arms.left.root[0]>.45);
+   assert(Math.abs(ready.tori.legs.left.joint[1]-.087)<1e-8);
+   assert(Math.abs(ready.tori.legs.right.joint[1]-.087)<1e-8);
+   assert(sample(1.1).tori.legs.left.end[1]>.13);
+   assert(sample(2.1).tori.legs.right.end[1]>.12);
+   assert(end.tori.legs.left.end[2]<ready.tori.legs.left.end[2]-.70);
+   assert(end.tori.legs.right.end[2]>ready.tori.legs.right.end[2]+.25);
+   assert.equal(end.tori.legs.right.joint[1],.087);
+   let previous=ready;
+   for(let i=1;i<=240;i++){
+    const current=sample(i/60);
+    for(const side of ['left','right'])assert(distance(current.tori.legs[side].joint,previous.tori.legs[side].joint)<.026);
+    previous=current;
+   }
+  }
  });
 
 for(let i=0;i<=120;i++){
@@ -61,6 +85,13 @@ for(let i=0;i<=120;i++){
     if(kuzure&&who==='tori'&&side==='right'){
      if(time<=.35)assert.deepEqual(leg.end,ready.tori.legs.right.end);
      if(time>=2.6)assert.deepEqual(leg.end,end.tori.legs.right.end);
+    }else if(kesa&&who==='tori'){
+     if(time<=.55)assert.deepEqual(leg.end,ready.tori.legs[side].end);
+     if(side==='right'&&time<=1.68){
+      assert.deepEqual(leg.joint,ready.tori.legs.right.joint);
+      assert.deepEqual(leg.end,ready.tori.legs.right.end);
+     }
+     if(side==='left'&&time>=1.68)assert.deepEqual(leg.end,end.tori.legs.left.end);
     }else assert.deepEqual(leg.end,ready[who].legs[side].end);
     if(kuzure&&who==='tori'&&side==='left')assert.deepEqual(leg.joint,ready.tori.legs.left.joint);
     assert(arm.reachError<1e-8&&leg.reachError<1e-8);

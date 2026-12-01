@@ -32,20 +32,29 @@ opponent and colored reference arms beside the unmodified camera image.
 
 ## Four hold demonstrations
 
-Screened 100 public video candidates across the four holds. MediaPipe processed
-887 sampled frames from 92 playable videos. In 65 frames from 38 videos, it found
-two distinct people with at least three visible torso landmarks and two visible
-leg landmarks each. Visual review excluded introductions, other techniques and
-repeated footage from the pose references.
+Screened 100 public video candidates per hold. Shared URLs were processed once.
+MediaPipe analyzed 4,154 frames from 384 of the 397 distinct videos. The
+two-person screen required at least three visible torso landmarks and two
+visible leg landmarks per person. Visual review excluded introductions, other
+techniques and repeated footage from the pose references.
+
+| Technique | Candidates | Videos analyzed | Frames analyzed | Videos with a two-person match |
+| --- | ---: | ---: | ---: | ---: |
+| Kesa-gatame | 100 | 97 | 990 | 33 |
+| Kuzure-kesa-gatame | 100 | 95 | 1,051 | 33 |
+| Yoko-shiho-gatame | 100 | 97 | 1,069 | 33 |
+| Tate-shiho-gatame | 100 | 98 | 1,058 | 35 |
 
 | Technique | Sources with usable detections | Visual comparison |
 | --- | --- | --- |
-| Kesa-gatame | [Kodokan](https://www.youtube.com/watch?v=NDaQuJOFBYk), [Efficient Judo](https://www.youtube.com/watch?v=3UnJa3bn0h8) | Diagonal torso and split-leg support |
-| Kuzure-kesa-gatame | [Kodokan](https://www.youtube.com/watch?v=Q2fb9jaoUFQ), [Korean demonstration](https://www.youtube.com/watch?v=f8xBH7N8KyM), [Judo Básico](https://www.youtube.com/watch?v=6ggYO18mwJE) | Outward step, return of the foot, and lower torso |
-| Yoko-shiho-gatame | [Yoko Shiho Gatame](https://www.youtube.com/watch?v=Y42wALvGKvU), [Judo Básico](https://www.youtube.com/watch?v=f012MLrLtGE) | Torso crosses the partner's lengthwise axis |
-| Tate-shiho-gatame | [Tate Shiho Gatame](https://www.youtube.com/watch?v=Fv7YpX-qei8), [Judo Básico](https://www.youtube.com/watch?v=xCmxHapPwow) | Both torsos follow the same axis |
+| Kesa-gatame | [Kodokan](https://www.youtube.com/watch?v=NDaQuJOFBYk), [Efficient Judo](https://www.youtube.com/watch?v=3UnJa3bn0h8), [Welcome Mat](https://www.youtube.com/watch?v=T3qx-f53aD0) | Diagonal torso, split-leg support, and the partner's outer arm open on the mat |
+| Kuzure-kesa-gatame | [Kodokan](https://www.youtube.com/watch?v=Q2fb9jaoUFQ), [Korean demonstration](https://www.youtube.com/watch?v=f8xBH7N8KyM), [Judo Básico](https://www.youtube.com/watch?v=6ggYO18mwJE), [additional angle](https://www.youtube.com/watch?v=xU4lzcpQFvI) | Outward step, return of the foot, and lower torso |
+| Yoko-shiho-gatame | [Yoko Shiho Gatame](https://www.youtube.com/watch?v=Y42wALvGKvU), [Judo Básico](https://www.youtube.com/watch?v=f012MLrLtGE), [Korean demonstration](https://www.youtube.com/watch?v=4vumF87RsLM) | Torso stays low across the partner's lengthwise axis |
+| Tate-shiho-gatame | [Tate Shiho Gatame](https://www.youtube.com/watch?v=Fv7YpX-qei8), [Judo Básico](https://www.youtube.com/watch?v=xCmxHapPwow), [Guga Judô](https://www.youtube.com/watch?v=GDdGg_iMAY8) | Both torsos follow the same axis as the demonstrator lowers |
 
 The Kodokan [Yoko](https://www.youtube.com/watch?v=TT7XJVSEQxA) and
 [Tate](https://www.youtube.com/watch?v=55-rFmBx53g) videos were also used for
 visual comparison. The 3D rig positions use the visible poses as references.
 The scene holds the final pose for inspection from three viewpoints.
+For Kesa, the kneeling start, planted knee, leg swing and settled pose
+are separately authored and reviewed against the reference footage.

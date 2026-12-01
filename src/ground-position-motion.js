@@ -13,29 +13,61 @@ const STARTS={
 const KNEELING={
  'yoko-shiho-gatame':{
   pelvis:[.26,.345,-.28],yaw:Math.PI/2,feet:[[.83,.065,.10],[.83,.065,-.64]],
-  hands:[[.12,.045,.08],[.06,.045,-.64]],kneeBias:[[0,0,1],[0,0,-1]],partnerFeet:.78,
+  hands:[[.12,.045,.08],[.06,.045,-.64]],kneeBias:[[0,0,1],[0,0,-1]],partnerFeet:.78,finalLean:1.46,
  },
  'tate-shiho-gatame':{
   pelvis:[-.49,.491,.24],yaw:Math.PI,feet:[[-1.04,.065,.59],[.06,.065,.59]],
-  hands:[[-.98,.0422,-.32],[0,.0422,-.32]],kneeBias:[[-1,0,-.4],[1,0,-.4]],partnerFeet:.97,hipWidth:.19,
+  hands:[[-.98,.040,-.32],[0,.040,-.32]],kneeBias:[[-1,0,-.4],[1,0,-.4]],partnerFeet:.97,hipWidth:.19,finalLean:1.55,
  },
 };
 
+// Reviewed against the kneeling, extension, and seated silhouettes in the Kesa videos.
+const KESA_SUPPORT_KNEE=[-.5615801740721266,.087,.0374098693132574];
+const KESA_SUPPORT_FOOT=[-.9774469421867351,.065,.20791157363878723];
+const KESA_POSES=[
+ {at:0,pelvis:[-.83,.485,-.045],lean:.12,
+  kneeHeights:[.087,.087],
+  feet:[[-1.09912,.065,-.16023],KESA_SUPPORT_FOOT],footYaw:[1.25,1.25]},
+ {at:.55,pelvis:[-.83,.485,-.045],lean:.19,
+  kneeHeights:[.087,.087],
+  feet:[[-1.09912,.065,-.16023],KESA_SUPPORT_FOOT],footYaw:[1.25,1.25]},
+ {at:1.1,pelvis:[-.828,.489,-.104],lean:.57,
+  kneeHeights:[.195,.087],
+  feet:[[-.96,.145,-.58],KESA_SUPPORT_FOOT],footYaw:[2.04,1.25]},
+ {at:1.68,pelvis:[-.82,.490,-.14],lean:1.02,
+  kneeHeights:[.19,.087],
+  feet:[[-.86,.065,-1.045],KESA_SUPPORT_FOOT],footYaw:[2.96,1.25]},
+ {at:2.10,pelvis:[-.71,.405,-.17],lean:1.28,
+  kneeHeights:[.158,.17],
+  feet:[[-.86,.065,-1.045],[-.97,.135,.36]],footYaw:[2.96,.70]},
+ {at:2.62,pelvis:[-.65,.36,-.18],lean:1.39,
+  kneeHeights:[.15,.087],
+  feet:[[-.86,.065,-1.045],[-.90,.065,.52]],footYaw:[2.96,.23]},
+];
+
 export function positionCamera(id,view,aspect){
  if(id==='tate-shiho-gatame')return {...POSITION_VIEWS[view],center:[-.49,.275,.12],extent:Math.max(2.46,2.85/aspect),gold:true};
- if(id==='kuzure-kesa-gatame')return {...POSITION_VIEWS[view],center:[.16,.26,.03],extent:Math.max(2.53,3.2/aspect),gold:true};
- if(id==='kesa-gatame')return {...POSITION_VIEWS[view],center:[-.37,.28,.02],extent:Math.max(2.53,3.2/aspect),gold:true};
+ if(id==='kuzure-kesa-gatame')return {...POSITION_VIEWS[view],center:[.01,.26,.03],extent:Math.max(2.53,3.2/aspect),gold:true};
+ if(id==='kesa-gatame')return {...POSITION_VIEWS[view],center:[-.38,.28,-.11],extent:Math.max(2.60,3.2/aspect),gold:true};
  return {...POSITION_VIEWS[view],center:[.06,.24,.04],extent:Math.max(2.4,3.1/aspect),gold:true};
 }
 
-function restingUke(x=-.49,feet=.93,armsOut=false){
+function restingUke(x=-.49,feet=.93,{headwardArms=false,wideArm=null}={}){
  const uke=body({p:[x,.151,.08],yaw:0,lean:-Math.PI/2,
   l:[x+.18,.065,feet],r:[x-.18,.065,feet]});
  const {upperArm,forearm}=BONE_LENGTHS;
  for(const [side,direction] of [['left',-1],['right',1]]){
   const root=uke.shoulders[side];
-  const upper=armsOut?[-direction*.85,-.14,-.49]:[-direction*.16,-.029,.287];
-  const lower=armsOut?[direction*.23,-.13,-.96]:[direction*.08,-.034,.297];
+  let upper=[-direction*.16,-.029,.287];
+  let lower=[direction*.08,-.034,.297];
+  if(headwardArms){
+   upper=[-direction*.85,-.14,-.49];
+   lower=[direction*.23,-.13,-.96];
+  }
+  if(side===wideArm){
+   upper=[-direction*.96,-.235,-.09];
+   lower=[-direction*.63,-.10,-.77];
+  }
   const joint=add(root,mul(unit(upper),upperArm));
   const end=add(joint,mul(unit(lower),forearm));
   uke.arms[side]={root,joint,end,reachError:0};
@@ -49,7 +81,7 @@ function ease(value){
  return t*t*(3-2*t);
 }
 
-function kneeOnMat(hip,foot,height,pole){
+function legAtKneeHeight(hip,foot,height,pole){
  const {thigh,shin}=BONE_LENGTHS;
  const upper=Math.sqrt(thigh**2-(hip[1]-height)**2);
  const lower=Math.sqrt(shin**2-(foot[1]-height)**2);
@@ -58,30 +90,50 @@ function kneeOnMat(hip,foot,height,pole){
 }
 
 function sampleKneeling(id,time){
- const {pelvis,yaw,feet,hands,kneeBias,partnerFeet,hipWidth=.135}=KNEELING[id];
+ const {pelvis,yaw,feet,hands,kneeBias,partnerFeet,finalLean,hipWidth=.135}=KNEELING[id];
  const lower=ease((time-.45)/2.15);
- const tori=body({p:pelvis,yaw,lean:.06+1.34*lower,l:feet[0],r:feet[1]});
+ const tori=body({p:pelvis,yaw,lean:.06+(finalLean-.06)*lower,l:feet[0],r:feet[1]});
  for(const [side,i,sign] of [['left',0,-1],['right',1,1]]){
-  tori.legs[side]=kneeOnMat(tori.at(sign*hipWidth,0),feet[i],.087,kneeBias[i]);
+  tori.legs[side]=legAtKneeHeight(tori.at(sign*hipWidth,0),feet[i],.087,kneeBias[i]);
   const hand=mix(tori.at(sign*.32,.20,.13),hands[i],lower);
   const pole=add(mul(tori.right,sign*.88),[.28,.04,0]);
   tori.arms[side]=limb(tori.shoulders[side],hand,BONE_LENGTHS.upperArm,BONE_LENGTHS.forearm,pole);
  }
- return {id,time,ground:true,tori,uke:restingUke(-.49,partnerFeet,id==='tate-shiho-gatame')};
+ return {id,time,ground:true,tori,uke:restingUke(-.49,partnerFeet,{headwardArms:id==='tate-shiho-gatame'})};
 }
 
 function sampleKesa(time){
- const {thigh,shin,upperArm,forearm}=BONE_LENGTHS;
- const lower=ease((time-.5)/2.05);
- const feet=[[-.95,.065,.47],[-.78,.065,-.74]];
- const tori=body({p:mix([-.74,.35,-.10],[-.65,.36,-.18],lower),yaw:-1.89,lean:.11+1.28*lower,l:feet[0],r:feet[1]});
- // Preserve the asymmetric leg support as the upper body settles diagonally.
+ const {thigh,upperArm,forearm}=BONE_LENGTHS;
+ const yaw=-1.89;
+ const lower=ease((time-.45)/2.17);
+ const next=KESA_POSES.findIndex(pose=>pose.at>time);
+ const index=next<0?KESA_POSES.length-2:next-1;
+ const start=KESA_POSES[index],end=KESA_POSES[index+1];
+ const phase=ease((time-start.at)/(end.at-start.at));
+ const feet=start.feet.map((foot,i)=>mix(foot,end.feet[i],phase));
+ const pelvis=mix(start.pelvis,end.pelvis,phase);
+ const planted=time<=KESA_POSES[3].at;
+ if(planted){
+  const x=pelvis[0]-.135*Math.cos(yaw)-KESA_SUPPORT_KNEE[0];
+  const z=pelvis[2]-.135*Math.sin(yaw)-KESA_SUPPORT_KNEE[2];
+  pelvis[1]=KESA_SUPPORT_KNEE[1]+Math.sqrt(thigh**2-x*x-z*z);
+ }
+ const tori=body({p:pelvis,yaw,
+  lean:start.lean+(end.lean-start.lean)*phase,l:feet[0],r:feet[1]});
+ // The authored knee positions select the bend while preserving bone lengths.
  for(const [side,i,sign] of [['left',0,-1],['right',1,1]]){
-  tori.legs[side]=limb(tori.legs[side].root,feet[i],thigh,shin,[-.53,1,sign*.30]);
+  const root=tori.legs[side].root;
+  const height=start.kneeHeights[i]+(end.kneeHeights[i]-start.kneeHeights[i])*phase;
+  const [x,,z]=sub(feet[i],root);
+  tori.legs[side]=planted&&side==='right'?{root,joint:KESA_SUPPORT_KNEE,end:feet[i],reachError:0}:
+   legAtKneeHeight(root,feet[i],height,[sign*z,0,-sign*x]);
+  tori.legs[side].footYaw=start.footYaw[i]+(end.footYaw[i]-start.footYaw[i])*phase;
   const hand=mix(tori.at(sign*.31,.18,.15),[[-.42,.19,-.67],[-.56,.0435,.05]][i],lower);
   tori.arms[side]=limb(tori.shoulders[side],hand,upperArm,forearm,[-.84,.16,sign*.40]);
  }
- return {id:'kesa-gatame',time,ground:true,tori,uke:restingUke(0,.73)};
+ const uke=restingUke(0,.73,{wideArm:'left'});
+ tori.trousers=uke.trousers=true;
+ return {id:'kesa-gatame',time,ground:true,tori,uke};
 }
 
 function sampleKuzure(time){
@@ -103,9 +155,9 @@ function sampleKuzure(time){
  const tori=body({p:pelvis,yaw,lean,l:leftFoot,r:rightFoot});
  tori.legs.left={root:tori.legs.left.root,joint:supportKnee,end:leftFoot,reachError:0};
 
- tori.legs.right=kneeOnMat(tori.legs.right.root,rightFoot,.087+.14*spreadLift+.09*gatherLift,[.15,0,-1]);
+ tori.legs.right=legAtKneeHeight(tori.legs.right.root,rightFoot,.087+.14*spreadLift+.09*gatherLift,[.15,0,-1]);
 
- const uke=restingUke(-.49,.77);
+ const uke=restingUke(-.49,.77,{wideArm:'right'});
  const sleeve=uke.arms.left;
  const contact=add(mix(sleeve.root,sleeve.joint,.63),[0,.115,0]);
  const handProgress=ease((time-.75)/1.7);
