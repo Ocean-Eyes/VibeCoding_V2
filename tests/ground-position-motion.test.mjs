@@ -15,6 +15,10 @@ for(const {id} of GROUND_LESSONS.filter(lesson=>lesson.demoOnly||lesson.id==='ke
  const kuzure=id==='kuzure-kesa-gatame';
  const kesa=id==='kesa-gatame';
  const juji=id==='juji-gatame';
+ const tate=id==='tate-shiho-gatame';
+ const yoko=id==='yoko-shiho-gatame';
+ const reachingSide=tate?'left':'right';
+ const supportSide=tate?'right':'left';
  const end=sample(POSITION_DURATION);
  if(kuzure)test('Kuzure-kesa-gatame lowers the torso after stepping out and holds the settled pose',()=>{
   const step=sample(1.15);
@@ -46,12 +50,12 @@ for(const {id} of GROUND_LESSONS.filter(lesson=>lesson.demoOnly||lesson.id==='ke
   assert(Math.abs(end.tori.head[0]-end.uke.head[0])<.20);
   const axis=rig=>unit([rig.up[0],0,rig.up[2]]);
   const alignment=Math.abs(dot(axis(end.tori),axis(end.uke)));
-  if(id==='tate-shiho-gatame'){
+  if(tate){
    assert(alignment>.97,'the two torsos lie along the same axis');
    assert(end.tori.head[1]<.53);
    assert(dot(sub(end.tori.head,end.uke.head),end.uke.right)>.03);
   }
-  if(id==='yoko-shiho-gatame'){
+  if(yoko){
    assert(alignment<.16,'the two torsos lie across one another');
    assert(end.tori.head[1]<.44);
   }
@@ -79,7 +83,7 @@ for(let i=0;i<=120;i++){
   const pose=sample(time);
   const parts={};
   assert.deepEqual(pose.uke.arms,ready.uke.arms);
-  if(kesa||kuzure||id==='yoko-shiho-gatame'){
+  if(kesa||kuzure||yoko){
    assert(dot(sub(pose.tori.pelvis,pose.uke.pelvis),pose.uke.right)>.1);
   }
   for(const who of ['tori','uke']){
@@ -113,26 +117,23 @@ for(let i=0;i<=120;i++){
    parts[who]=[...body,...renderedArms];
    for(const part of parts[who])assert(part.bounds[1][0]>=-.001,`${who} ${part.id} crosses the mat`);
   }
-  if(!juji)assert(!parts.tori.some(a=>parts.uke.some(b=>bodyOverlap(a,b,.0005))),'athlete meshes penetrate');
-  if(kuzure){
-   const hand=parts.tori.filter(part=>part.id.startsWith('tori.right.hand'));
-   const sleeve=parts.uke.filter(part=>part.id.startsWith('uke.right.arm.upper'));
+  if(!juji){
+   assert(!parts.tori.some(a=>parts.uke.some(b=>bodyOverlap(a,b,.0005))),'athlete meshes penetrate');
+   const hand=parts.tori.filter(part=>part.id.startsWith('tori.'+reachingSide+'.hand'));
+   const sleeve=parts.uke.filter(part=>yoko?part.id==='arm.right.sleeve':part.id.startsWith('uke.right.arm.upper'));
    const ownBody=parts.tori.filter(part=>/^(leg|torso)/.test(part.id));
    assert(!hand.some(a=>ownBody.some(b=>bodyOverlap(a,b,.0005))),'the reaching hand crosses its own leg or torso');
    const contact=hand.some(a=>sleeve.some(b=>bodyOverlap(a,b,-.002)));
-   if(time>=2.5)assert(contact,'hand must meet the sleeve in the settled pose');
-   if(time>=2.5){
-    const support=parts.tori.filter(part=>part.id.startsWith('tori.left.hand'));
+   if(time>=2.67){
+    assert(contact,'hand must meet the outside of the sleeve in the settled pose');
+    const support=parts.tori.filter(part=>part.id.startsWith('tori.'+supportSide+'.hand'));
     assert(Math.min(...support.map(part=>part.bounds[1][0]))<=.003,'the free hand supports the settled pose on the mat');
    }
    if(time<=.9)assert(!contact,'the hand should start clear of the sleeve');
-  }else if(juji){
+  }else{
    const ukeEdge=Math.max(...parts.uke.map(part=>part.bounds[0][1]));
    const toriEdge=Math.min(...parts.tori.map(part=>part.bounds[0][0]));
    assert(toriEdge-ukeEdge>.05,'rendered arms, feet and bodies stay separated');
-  }else if(time>=2.6){
-   const support=parts.tori.filter(part=>part.id.startsWith('tori.right.hand'));
-   assert(Math.min(...support.map(part=>part.bounds[1][0]))<=.003,'the supporting hand stays on the mat');
   }
   const points=Object.values(parts).flat().flatMap(part=>part.points);
   for(const key of Object.keys(POSITION_VIEWS))for(const aspect of [1.3,1.6,16/9]){

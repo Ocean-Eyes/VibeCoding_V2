@@ -13,11 +13,11 @@ const STARTS={
 const KNEELING={
  'yoko-shiho-gatame':{
   pelvis:[.26,.345,-.28],yaw:Math.PI/2,feet:[[.83,.065,.10],[.83,.065,-.64]],
-  hands:[[.12,.045,.08],[.06,.045,-.64]],kneeBias:[[0,0,1],[0,0,-1]],partnerFeet:.78,finalLean:1.46,
+  support:[.06,.045,-.64],kneeBias:[[0,0,1],[0,0,-1]],partnerFeet:.78,finalLean:1.46,
  },
  'tate-shiho-gatame':{
   pelvis:[-.49,.491,.24],yaw:Math.PI-.055,feet:[[-1.04,.065,.59],[.06,.065,.59]],
-  hands:[[-.98,.040,-.32],[0,.040,-.32]],kneeBias:[[-1,0,-.4],[1,0,-.4]],partnerFeet:.97,hipWidth:.19,finalLean:1.55,
+  support:[0,.040,-.32],kneeBias:[[-1,0,-.4],[1,0,-.4]],partnerFeet:.97,hipWidth:.19,finalLean:1.55,
  },
 };
 
@@ -98,6 +98,14 @@ function ease(value){
  return t*t*(3-2*t);
 }
 
+function aboveSleeve(start,end,fraction,height){
+ return add(mix(start,end,fraction),[0,height,0]);
+}
+
+function reachFromAbove(start,target,progress,height=.16){
+ return add(mix(start,target,progress),[0,height*progress*(1-progress),0]);
+}
+
 function legAtKneeHeight(hip,foot,height,pole){
  const {thigh,shin}=BONE_LENGTHS;
  const upper=Math.sqrt(thigh**2-(hip[1]-height)**2);
@@ -107,16 +115,25 @@ function legAtKneeHeight(hip,foot,height,pole){
 }
 
 function sampleKneeling(id,time){
- const {pelvis,yaw,feet,hands,kneeBias,partnerFeet,finalLean,hipWidth=.135}=KNEELING[id];
+ const {pelvis,yaw,feet,support,kneeBias,partnerFeet,finalLean,hipWidth=.135}=KNEELING[id];
  const lower=ease((time-.45)/2.15);
+ const tate=id==='tate-shiho-gatame';
+ const uke=restingUke(-.49,partnerFeet,{headwardArms:tate});
+ const sleeve=uke.arms[tate?'right':'left'];
+ const contact=tate?aboveSleeve(sleeve.root,sleeve.joint,.60,.120):
+  aboveSleeve(sleeve.joint,sleeve.end,.46,.104);
  const tori=body({p:pelvis,yaw,lean:.06+(finalLean-.06)*lower,l:feet[0],r:feet[1]});
  for(const [side,i,sign] of [['left',0,-1],['right',1,1]]){
   tori.legs[side]=legAtKneeHeight(tori.at(sign*hipWidth,0),feet[i],.087,kneeBias[i]);
-  const hand=mix(tori.at(sign*.32,.20,.13),hands[i],lower);
-  const pole=add(mul(tori.right,sign*.88),[.28,.04,0]);
+  const start=tori.at(sign*.32,.20,.13);
+  const hand=side==='left'?
+   reachFromAbove(start,contact,ease((time-1.08)/1.54)):
+   mix(start,support,lower);
+  const pole=side==='left'?(tate?[-.9,.31,-.12]:[.58,.84,.18]):
+   add(mul(tori.right,sign*.88),[.28,.04,0]);
   tori.arms[side]=limb(tori.shoulders[side],hand,BONE_LENGTHS.upperArm,BONE_LENGTHS.forearm,pole);
  }
- return {id,time,ground:true,tori,uke:restingUke(-.49,partnerFeet,{headwardArms:id==='tate-shiho-gatame'})};
+ return {id,time,ground:true,tori,uke};
 }
 
 function sampleKesa(time){
@@ -137,6 +154,9 @@ function sampleKesa(time){
  }
  const tori=body({p:pelvis,yaw,
   lean:start.lean+(end.lean-start.lean)*phase,l:feet[0],r:feet[1]});
+ const uke=restingUke(0,.73,{wideArm:'left'});
+ const sleeve=uke.arms.right;
+ const contact=aboveSleeve(sleeve.root,sleeve.joint,.61,.116);
  // The authored knee positions select the bend while preserving bone lengths.
  for(const [side,i,sign] of [['left',0,-1],['right',1,1]]){
   const root=tori.legs[side].root;
@@ -145,10 +165,13 @@ function sampleKesa(time){
   tori.legs[side]=planted&&side==='right'?{root,joint:KESA_SUPPORT_KNEE,end:feet[i],reachError:0}:
    legAtKneeHeight(root,feet[i],height,[sign*z,0,-sign*x]);
   tori.legs[side].footYaw=start.footYaw[i]+(end.footYaw[i]-start.footYaw[i])*phase;
-  const hand=mix(tori.at(sign*.31,.18,.15),[[-.42,.19,-.67],[-.56,.0435,.05]][i],lower);
-  tori.arms[side]=limb(tori.shoulders[side],hand,upperArm,forearm,[-.84,.16,sign*.40]);
+  const wristStart=tori.at(sign*.31,.18,.15);
+  const hand=side==='right'?
+   reachFromAbove(wristStart,contact,ease((time-.91)/1.71),.21):
+   mix(wristStart,[-.48,.0415,-.66],lower);
+  const pole=side==='right'?[-.78,.64,.26]:[-.84,.16,-.40];
+  tori.arms[side]=limb(tori.shoulders[side],hand,upperArm,forearm,pole);
  }
- const uke=restingUke(0,.73,{wideArm:'left'});
  tori.trousers=uke.trousers=true;
  return {id:'kesa-gatame',time,ground:true,tori,uke};
 }
@@ -176,9 +199,9 @@ function sampleKuzure(time){
 
  const uke=restingUke(-.49,.77,{wideArm:'right'});
  const sleeve=uke.arms.left;
- const contact=add(mix(sleeve.root,sleeve.joint,.63),[0,.115,0]);
- const handProgress=ease((time-.75)/1.7);
- const leftHand=add(mix(tori.at(-.27,.16,.12),contact,handProgress),[0,.12*handProgress*(1-handProgress),0]);
+ const contact=aboveSleeve(sleeve.root,sleeve.joint,.63,.115);
+ const handProgress=ease((time-.84)/1.58);
+ const leftHand=reachFromAbove(tori.at(-.27,.16,.12),contact,handProgress);
  const rightHand=mix(tori.at(.27,.16,.12),[.15,.050,-.235],lower);
  tori.arms.left=limb(tori.shoulders.left,leftHand,upperArm,forearm,[.55,.88,-.08]);
  tori.arms.right=limb(tori.shoulders.right,rightHand,upperArm,forearm,[.8,-.13,-.6]);
