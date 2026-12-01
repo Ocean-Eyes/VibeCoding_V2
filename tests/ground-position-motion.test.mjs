@@ -20,14 +20,14 @@ for(const {id} of GROUND_LESSONS.filter(lesson=>lesson.demoOnly||lesson.id==='ke
   const step=sample(1.15);
   const wide=sample(1.65);
   const settled=sample(2.65);
-  assert(step.tori.legs.right.end[1]>ready.tori.legs.right.end[1]+.07);
-  assert(wide.tori.legs.right.end[0]>ready.tori.legs.right.end[0]+.34);
-  assert(end.tori.legs.right.end[0]<wide.tori.legs.right.end[0]-.12);
-  assert(sample(2.25).tori.legs.right.end[1]>end.tori.legs.right.end[1]+.04);
-  assert(Math.abs(end.tori.legs.right.end[1]-ready.tori.legs.right.end[1])<1e-9);
+  assert(step.tori.legs.left.end[1]>ready.tori.legs.left.end[1]+.07);
+  assert(wide.tori.legs.left.end[0]<ready.tori.legs.left.end[0]-.34);
+  assert(end.tori.legs.left.end[0]>wide.tori.legs.left.end[0]+.12);
+  assert(sample(2.25).tori.legs.left.end[1]>end.tori.legs.left.end[1]+.04);
+  assert(Math.abs(end.tori.legs.left.end[1]-ready.tori.legs.left.end[1])<1e-9);
   assert(end.tori.head[1]<ready.tori.head[1]-.7);
   assert(end.tori.lean>1.2);
-  assert(end.uke.arms.right.root[0]-end.uke.arms.right.end[0]>.45);
+  assert(end.uke.arms.left.end[0]-end.uke.arms.left.root[0]>.45);
   assert.deepEqual(end.tori.head,settled.tori.head);
   assert.deepEqual(end.tori.arms,settled.tori.arms);
   assert.equal(sample(-1).time,0);
@@ -49,6 +49,7 @@ for(const {id} of GROUND_LESSONS.filter(lesson=>lesson.demoOnly||lesson.id==='ke
   if(id==='tate-shiho-gatame'){
    assert(alignment>.97,'the two torsos lie along the same axis');
    assert(end.tori.head[1]<.53);
+   assert(dot(sub(end.tori.head,end.uke.head),end.uke.right)>.03);
   }
   if(id==='yoko-shiho-gatame'){
    assert(alignment<.16,'the two torsos lie across one another');
@@ -78,13 +79,17 @@ for(let i=0;i<=120;i++){
   const pose=sample(time);
   const parts={};
   assert.deepEqual(pose.uke.arms,ready.uke.arms);
+  if(kesa||kuzure||id==='yoko-shiho-gatame'){
+   assert(dot(sub(pose.tori.pelvis,pose.uke.pelvis),pose.uke.right)>.1);
+  }
   for(const who of ['tori','uke']){
    const rig=pose[who];
+   assert(dot(cross(rig.forward,rig.up),rig.right)>.999);
    for(const side of ['left','right']){
     const arm=rig.arms[side],leg=rig.legs[side];
-    if(kuzure&&who==='tori'&&side==='right'){
-     if(time<=.35)assert.deepEqual(leg.end,ready.tori.legs.right.end);
-     if(time>=2.6)assert.deepEqual(leg.end,end.tori.legs.right.end);
+    if(kuzure&&who==='tori'&&side==='left'){
+     if(time<=.35)assert.deepEqual(leg.end,ready.tori.legs.left.end);
+     if(time>=2.6)assert.deepEqual(leg.end,end.tori.legs.left.end);
     }else if(kesa&&who==='tori'){
      if(time<=.55)assert.deepEqual(leg.end,ready.tori.legs[side].end);
      if(side==='right'&&time<=1.68){
@@ -93,7 +98,7 @@ for(let i=0;i<=120;i++){
      }
      if(side==='left'&&time>=1.68)assert.deepEqual(leg.end,end.tori.legs.left.end);
     }else assert.deepEqual(leg.end,ready[who].legs[side].end);
-    if(kuzure&&who==='tori'&&side==='left')assert.deepEqual(leg.joint,ready.tori.legs.left.joint);
+    if(kuzure&&who==='tori'&&side==='right')assert.deepEqual(leg.joint,ready.tori.legs.right.joint);
     assert(arm.reachError<1e-8&&leg.reachError<1e-8);
     for(const [limb,upper,lower] of [[arm,'upperArm','forearm'],[leg,'thigh','shin']]){
      assert(Math.abs(distance(limb.root,limb.joint)-BONE_LENGTHS[upper])<1e-8);
@@ -110,14 +115,14 @@ for(let i=0;i<=120;i++){
   }
   if(!juji)assert(!parts.tori.some(a=>parts.uke.some(b=>bodyOverlap(a,b,.0005))),'athlete meshes penetrate');
   if(kuzure){
-   const hand=parts.tori.filter(part=>part.id.startsWith('tori.left.hand'));
-   const sleeve=parts.uke.filter(part=>part.id.startsWith('uke.left.arm.upper'));
+   const hand=parts.tori.filter(part=>part.id.startsWith('tori.right.hand'));
+   const sleeve=parts.uke.filter(part=>part.id.startsWith('uke.right.arm.upper'));
    const ownBody=parts.tori.filter(part=>/^(leg|torso)/.test(part.id));
    assert(!hand.some(a=>ownBody.some(b=>bodyOverlap(a,b,.0005))),'the reaching hand crosses its own leg or torso');
    const contact=hand.some(a=>sleeve.some(b=>bodyOverlap(a,b,-.002)));
    if(time>=2.5)assert(contact,'hand must meet the sleeve in the settled pose');
    if(time>=2.5){
-    const support=parts.tori.filter(part=>part.id.startsWith('tori.right.hand'));
+    const support=parts.tori.filter(part=>part.id.startsWith('tori.left.hand'));
     assert(Math.min(...support.map(part=>part.bounds[1][0]))<=.003,'the free hand supports the settled pose on the mat');
    }
    if(time<=.9)assert(!contact,'the hand should start clear of the sleeve');

@@ -16,7 +16,7 @@ const KNEELING={
   hands:[[.12,.045,.08],[.06,.045,-.64]],kneeBias:[[0,0,1],[0,0,-1]],partnerFeet:.78,finalLean:1.46,
  },
  'tate-shiho-gatame':{
-  pelvis:[-.49,.491,.24],yaw:Math.PI,feet:[[-1.04,.065,.59],[.06,.065,.59]],
+  pelvis:[-.49,.491,.24],yaw:Math.PI-.055,feet:[[-1.04,.065,.59],[.06,.065,.59]],
   hands:[[-.98,.040,-.32],[0,.040,-.32]],kneeBias:[[-1,0,-.4],[1,0,-.4]],partnerFeet:.97,hipWidth:.19,finalLean:1.55,
  },
 };
@@ -47,8 +47,9 @@ const KESA_POSES=[
 
 export function positionCamera(id,view,aspect){
  if(id==='tate-shiho-gatame')return {...POSITION_VIEWS[view],center:[-.49,.275,.12],extent:Math.max(2.46,2.85/aspect),gold:true};
- if(id==='kuzure-kesa-gatame')return {...POSITION_VIEWS[view],center:[.01,.26,.03],extent:Math.max(2.53,3.2/aspect),gold:true};
+ if(id==='kuzure-kesa-gatame')return {...POSITION_VIEWS[view],center:[-.01,.26,.03],extent:Math.max(2.53,3.2/aspect),gold:true};
  if(id==='kesa-gatame')return {...POSITION_VIEWS[view],center:[-.38,.28,-.11],extent:Math.max(2.60,3.2/aspect),gold:true};
+ if(id==='yoko-shiho-gatame')return {...POSITION_VIEWS[view],center:[-.06,.24,.04],extent:Math.max(2.4,3.1/aspect),gold:true};
  return {...POSITION_VIEWS[view],center:[.06,.24,.04],extent:Math.max(2.4,3.1/aspect),gold:true};
 }
 
@@ -76,6 +77,22 @@ function restingUke(x=-.49,feet=.93,{headwardArms=false,wideArm=null}={}){
 }
 
 const mix=(a,b,progress)=>add(a,mul(sub(b,a),progress));
+const reflectX=([x,y,z])=>[-x,y,z];
+const exchangeSides=(pair,map)=>({left:map(pair.right),right:map(pair.left)});
+function reflectLimb(limb){
+ return {...limb,root:reflectX(limb.root),joint:reflectX(limb.joint),end:reflectX(limb.end)};
+}
+function reflectRig(rig){
+ // +X and -X change places, together with the names of the visible limbs.
+ return {...rig,pelvis:reflectX(rig.pelvis),yaw:-rig.yaw,
+  right:mul(reflectX(rig.right),-1),up:reflectX(rig.up),forward:reflectX(rig.forward),
+  at:(x,y,z)=>reflectX(rig.at(-x,y,z)),head:reflectX(rig.head),neck:reflectX(rig.neck),
+  shoulders:exchangeSides(rig.shoulders,reflectX),
+  arms:exchangeSides(rig.arms,reflectLimb),legs:exchangeSides(rig.legs,reflectLimb)};
+}
+function reflectPose(pose){
+ return {...pose,tori:reflectRig(pose.tori),uke:reflectRig(pose.uke)};
+}
 function ease(value){
  const t=Math.max(0,Math.min(1,value));
  return t*t*(3-2*t);
@@ -170,8 +187,9 @@ function sampleKuzure(time){
 
 export function sampleGroundPosition(id,seconds){
  const time=Math.max(0,Math.min(POSITION_DURATION,seconds));
- if(id==='kuzure-kesa-gatame')return sampleKuzure(time);
+ if(id==='kuzure-kesa-gatame')return reflectPose(sampleKuzure(time));
  if(id==='kesa-gatame')return sampleKesa(time);
+ if(id==='yoko-shiho-gatame')return reflectPose(sampleKneeling(id,time));
  if(KNEELING[id])return sampleKneeling(id,time);
  const shift=(1-Math.cos(2*Math.PI*time/POSITION_DURATION))/2;
  const {thigh,shin,upperArm,forearm}=BONE_LENGTHS;
