@@ -17,17 +17,8 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
   await page.locator('#start').click();
   await page.waitForURL(base+path);await page.locator(screen).waitFor({state:'visible'});
   if(group==='kansetsu'){
-   await page.locator('#judo-stop-canvas').waitFor({state:'visible'});
    assert.equal(await page.locator(screen+' h1').innerText(),'팔가로누워꺾기');
    assert.equal(await page.locator('#ground-scene,#ground-start,#ground-phone').count(),0);
-   await page.waitForFunction(()=>Number(document.querySelector('#judo-stop-canvas')?.dataset.time)>.1);
-   await page.locator('#judo-stop-play').click();
-   const time=await page.locator('#judo-stop-canvas').getAttribute('data-time');
-   await page.waitForTimeout(180);
-   assert.equal(await page.locator('#judo-stop-canvas').getAttribute('data-time'),time);
-   await page.locator('#judo-stop-restart').click();
-   await page.waitForFunction(()=>Number(document.querySelector('#judo-stop-canvas')?.dataset.time)===4.4);
-   assert.match(await page.locator('#judo-stop-status').innerText(),/동작 중단/);
   }else await page.locator(screen+' canvas:visible').first().waitFor({state:'visible'});
   if(screen==='#belt-screen')await page.waitForFunction(()=>document.querySelector('#belt-canvas').dataset.sourceState==='ready');
   await page.waitForFunction(()=>document.querySelector('.lesson-atmosphere')?.dataset.shader==='ready');
@@ -45,5 +36,33 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
  assert.deepEqual(await page.locator('[data-lesson]').evaluateAll(items=>items.map(item=>item.firstChild.textContent)),['띠 매는 법','배밀기','낙법']);
  await page.locator('[data-lesson="2"]').click();assert(await page.locator('#start').isDisabled());
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
- assert.deepEqual(errors,[]);console.log('PASS: all 10 lessons open from new homepage, real lesson canvases, category return, direct route, home return, VFX, unavailable lesson disabled, mobile, no JS errors');
+ const kansetsu=base+'katame-waza/kansetsu-waza';
+ const overview=kansetsu+'/juji-gatame';
+ const demoRequests=[];
+ page.on('request',request=>{
+  if(/\/(?:judo-stop-[^/]+|ground-lesson)\.js$/.test(new URL(request.url()).pathname))demoRequests.push(request.url());
+ });
+ for(const width of [390,768,1440]){
+  await page.setViewportSize({width,height:900});
+  for(const [lang,title] of [['ko','팔가로누워꺾기'],['en','Juji-gatame']]){
+   const query='?lang='+lang+'&exclude_visits=1';
+   const check=async()=>{
+    assert.equal(await page.locator('#throw-screen h1').innerText(),title);
+    assert.equal(await page.locator('#throw-screen canvas,#throw-screen video,#throw-screen button').count(),0);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   };
+   const response=await page.goto(overview+query);
+   assert.equal(response.status(),200);
+   await check();
+   await page.reload();
+   await check();
+   await page.locator('#back-menu').click();
+   await page.waitForURL(kansetsu+query);
+   assert.equal(await page.locator('[data-group=kansetsu]').getAttribute('aria-current'),'true');
+   assert.match(await page.locator('#start').innerText(),/^기술 보기/);
+  }
+ }
+ assert.deepEqual(demoRequests,[],'the overview must not load a motion or camera lesson');
+ assert.equal((await page.request.get(kansetsu+'/ude-garami')).status(),404);
+ assert.deepEqual(errors,[]);console.log('PASS: all 10 lesson links, archived route 404 and 6 bilingual/responsive overview cases with reload, category return and no demo or camera requests.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1});

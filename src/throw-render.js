@@ -85,21 +85,6 @@ function hand(out,arm,rig,grasp,side,color=SKIN,reference=false){
   return;
  }
  const forearm=unit(sub(arm.end,arm.joint));
- if(grasp?.open){
-  const palmNormal=unit(grasp.normal);
-  const along=unit(sub(forearm,mul(palmNormal,dot(forearm,palmNormal))));
-  const across=unit(cross(along,palmNormal)),basis=[across,along,palmNormal];
-  const at=(x,y)=>add(arm.end,add(mul(across,x),mul(along,y)));
-  ellipsoid(out,at(0,.022),[.034,.038,.016],basis,color);
-  for(let i=0;i<4;i++){
-   const x=(i-1.5)*.014,length=[.093,.105,.099,.086][i];
-   tube(out,at(x,.045),at(x,length),.007,.005,color,8);
-   ellipsoid(out,at(x,length),[.005,.006,.005],basis,color);
-  }
-  const thumb=side==='right'?-1:1;
-  tube(out,at(thumb*.025,.017),at(thumb*.048,.047),.009,.007,color,8);
-  return;
- }
  // Orient the palm towards the held material, independently of the character's
  // torso and the camera. The same grasp survives a crossed arm or shoulder roll.
  let freeNormal=sub(rig.forward,mul(forearm,dot(rig.forward,forearm)));
@@ -165,7 +150,7 @@ function scene(pose,solo,performerColor=WHITE,shapes=null,only=null){
     const grip=pose.grips?.[side];
     hand(out,arm,pose.tori,grip,side,color.map(value=>Math.min(1,value*1.12)),true);
    }
-  }else person(out,pose.tori,performerColor,true,pose.toriGrips);
+  }else person(out,pose.tori,performerColor,true);
   return new Float32Array(out);
  }
  for(const who of solo?['tori']:['tori','uke']){const rig=pose[who];disk(out,[rig.pelvis[0],.001,rig.pelvis[2]],.30,.38,[.20,.27,.27]);}
