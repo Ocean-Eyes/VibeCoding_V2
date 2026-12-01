@@ -28,7 +28,7 @@ export function openGroundPositionDemo(root,lesson){
  }
 
  let elapsed=0,previous=null,frame=0,view='angle';
- let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let playing=true;
  const events=new AbortController();
  const on=(target,type,callback)=>target.addEventListener(type,callback,{signal:events.signal});
 

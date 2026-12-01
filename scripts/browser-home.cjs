@@ -45,7 +45,6 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
  page.on('request',request=>{
   if(/\/(?:judo-stop-[^/]+|ground-lesson|tracker|phone-camera-host)\.js$/.test(new URL(request.url()).pathname))forbiddenRequests.push(request.url());
  });
- await page.emulateMedia({reducedMotion:'reduce'});
  const positionLessons=[
   ['kansetsu','juji-gatame','팔가로누워꺾기','Juji-gatame'],
   ['osaekomi','kuzure-kesa-gatame','곁고쳐누르기','Kuzure-kesa-gatame'],
@@ -58,21 +57,23 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
  for(const width of [390,768,1440]){
   await page.setViewportSize({width,height:900});
   for(const [group,id,ko,en] of positionLessons)for(const lang of ['ko','en']){
+   await page.emulateMedia({reducedMotion:lang==='ko'?'reduce':'no-preference'});
    const category=base+'katame-waza/'+group+'-waza';
    const url=category+'/'+id+'?lang='+lang+'&exclude_visits=1';
    const check=async()=>{
     await canvas.waitFor({state:'visible'});
     assert.equal(await page.locator('#throw-screen h1').innerText(),lang==='ko'?ko:en);
     assert.equal(await canvas.getAttribute('data-technique'),id);
-    assert.equal(await time(),'0.0000');
+    await page.waitForFunction(()=>Number(document.querySelector('#ground-position-canvas').dataset.time)>.1);
     assert.equal(await page.locator('#throw-screen video,#ground-scene,#ground-start,#ground-phone').count(),0);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    };
-   const response=await page.goto(url);
+   const response=await page.goto(url,{waitUntil:'domcontentloaded'});
    assert.equal(response.status(),200);
    await check();
    if(width===1440&&lang==='ko'){
-    await page.reload();await check();
+    await page.reload({waitUntil:'domcontentloaded'});await check();
+    await play.click();
     const pixels=new Set();
     for(const view of ['angle','top','side']){
      const button=page.locator('[data-position-view='+view+']');
@@ -84,8 +85,9 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
     assert.equal(pixels.size,3);
     await page.locator('[data-position-view=angle]').click();
     const startPixels=await canvas.evaluate(c=>c.toDataURL());
+    const resumeTarget=id==='kuzure-kesa-gatame'?1.75:Math.min(3.8,Number(await time())+.75);
     await play.click();
-    await page.waitForFunction(()=>Number(document.querySelector('#ground-position-canvas').dataset.time)>1);
+    await page.waitForFunction(target=>Number(document.querySelector('#ground-position-canvas').dataset.time)>target,resumeTarget);
     await play.click();
     const paused=await time();
     assert.notEqual(await canvas.evaluate(c=>c.toDataURL()),startPixels);
@@ -104,5 +106,5 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
  }
  assert.deepEqual(forbiddenRequests,[],'position demonstrations must not load camera or tap lesson code');
  assert.equal((await page.request.get(base+'katame-waza/kansetsu-waza/ude-garami')).status(),404);
- assert.deepEqual(errors,[]);console.log('PASS: all 13 lesson links and 24 bilingual/responsive demo cases, including playback, replay, view changes and no camera requests.');
+ assert.deepEqual(errors,[]);console.log('PASS: all 13 lesson links and 24 bilingual/responsive demo cases, including autoplay with both motion preferences, pause, replay, view changes and no camera requests.');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1});

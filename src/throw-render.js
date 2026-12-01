@@ -150,7 +150,7 @@ function scene(pose,solo,performerColor=WHITE,shapes=null,only=null){
     const grip=pose.grips?.[side];
     hand(out,arm,pose.tori,grip,side,color.map(value=>Math.min(1,value*1.12)),true);
    }
-  }else person(out,pose.tori,performerColor,true);
+  }else person(out,pose.tori,performerColor,true,null,'tori');
   return new Float32Array(out);
  }
  for(const who of solo?['tori']:['tori','uke']){const rig=pose[who];disk(out,[rig.pelvis[0],.001,rig.pelvis[2]],.30,.38,[.20,.27,.27]);}
