@@ -12,9 +12,26 @@ const flex=limb=>Math.acos(dot(unit(sub(limb.joint,limb.root)),unit(sub(limb.end
 for(const {id} of GROUND_LESSONS.filter(lesson=>lesson.demoOnly)){
  const sample=time=>sampleGroundPosition(id,time);
  const ready=sample(0);
- test(`${id}: the torso shifts and returns to the start`,()=>{
+ const kuzure=id==='kuzure-kesa-gatame';
+ const end=sample(POSITION_DURATION);
+ if(kuzure)test('Kuzure-kesa-gatame lowers the torso after stepping out and holds the settled pose',()=>{
+  const step=sample(1.15);
+  const wide=sample(1.65);
+  const settled=sample(2.65);
+  assert(step.tori.legs.right.end[1]>ready.tori.legs.right.end[1]+.07);
+  assert(wide.tori.legs.right.end[0]>ready.tori.legs.right.end[0]+.34);
+  assert(end.tori.legs.right.end[0]<wide.tori.legs.right.end[0]-.12);
+  assert(sample(2.25).tori.legs.right.end[1]>end.tori.legs.right.end[1]+.04);
+  assert(Math.abs(end.tori.legs.right.end[1]-ready.tori.legs.right.end[1])<1e-9);
+  assert(end.tori.head[1]<ready.tori.head[1]-.7);
+  assert(end.tori.lean>1.2);
+  assert.deepEqual(end.tori.head,settled.tori.head);
+  assert.deepEqual(end.tori.arms,settled.tori.arms);
+  assert.equal(sample(-1).time,0);
+  assert.equal(sample(POSITION_DURATION+1).time,POSITION_DURATION);
+ });
+ else test(`${id}: the torso shifts and returns to the start`,()=>{
   const middle=sample(POSITION_DURATION/2);
-  const end=sample(POSITION_DURATION);
   assert(distance(middle.tori.head,ready.tori.head)>.1);
   assert.deepEqual(end.tori.head,ready.tori.head);
   assert.equal(sample(-1).time,0);
@@ -31,7 +48,11 @@ for(let i=0;i<=120;i++){
    const rig=pose[who];
    for(const side of ['left','right']){
     const arm=rig.arms[side],leg=rig.legs[side];
-    assert.deepEqual(leg.end,ready[who].legs[side].end);
+    if(kuzure&&who==='tori'&&side==='right'){
+     if(time<=.35)assert.deepEqual(leg.end,ready.tori.legs.right.end);
+     if(time>=2.6)assert.deepEqual(leg.end,end.tori.legs.right.end);
+    }else assert.deepEqual(leg.end,ready[who].legs[side].end);
+    if(kuzure&&who==='tori'&&side==='left')assert.deepEqual(leg.joint,ready.tori.legs.left.joint);
     assert(arm.reachError<1e-8&&leg.reachError<1e-8);
     for(const [limb,upper,lower] of [[arm,'upperArm','forearm'],[leg,'thigh','shin']]){
      assert(Math.abs(distance(limb.root,limb.joint)-BONE_LENGTHS[upper])<1e-8);
@@ -46,15 +67,19 @@ for(let i=0;i<=120;i++){
    parts[who]=[...body,...renderedArms];
    for(const part of parts[who])assert(part.bounds[1][0]>=-.001,`${who} ${part.id} crosses the mat`);
   }
-  if(id==='kuzure-kesa-gatame'){
+  if(kuzure){
    const hand=parts.tori.filter(part=>part.id.startsWith('tori.left.hand'));
    const sleeve=parts.uke.filter(part=>part.id.startsWith('uke.left.arm.upper'));
    assert(!parts.tori.some(a=>parts.uke.some(b=>bodyOverlap(a,b,.0005))),'athlete meshes penetrate');
    const ownBody=parts.tori.filter(part=>/^(leg|torso)/.test(part.id));
    assert(!hand.some(a=>ownBody.some(b=>bodyOverlap(a,b,.0005))),'the reaching hand crosses its own leg or torso');
    const contact=hand.some(a=>sleeve.some(b=>bodyOverlap(a,b,-.002)));
-   if(time>=1.75&&time<=2.25)assert(contact,'hand must meet the sleeve during the middle of the animation');
-   if(time<=.9||time>=3.1)assert(!contact,'the hand should start and end clear of the sleeve');
+   if(time>=2.5)assert(contact,'hand must meet the sleeve in the settled pose');
+   if(time>=2.5){
+    const support=parts.tori.filter(part=>part.id.startsWith('tori.right.hand'));
+    assert(Math.min(...support.map(part=>part.bounds[1][0]))<=.003,'the free hand supports the settled pose on the mat');
+   }
+   if(time<=.9)assert(!contact,'the hand should start clear of the sleeve');
   }else{
    const separationAxis=id==='tate-shiho-gatame'?2:0;
    const ukeEdge=Math.max(...parts.uke.map(part=>part.bounds[separationAxis][1]));

@@ -85,7 +85,7 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
     assert.equal(pixels.size,3);
     await page.locator('[data-position-view=angle]').click();
     const startPixels=await canvas.evaluate(c=>c.toDataURL());
-    const resumeTarget=id==='kuzure-kesa-gatame'?1.75:Math.min(3.8,Number(await time())+.75);
+    const resumeTarget=id==='kuzure-kesa-gatame'?2.65:Math.min(3.8,Number(await time())+.75);
     await play.click();
     await page.waitForFunction(target=>Number(document.querySelector('#ground-position-canvas').dataset.time)>target,resumeTarget);
     await play.click();
