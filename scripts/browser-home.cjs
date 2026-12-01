@@ -4,14 +4,22 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5174/dist/';
 (async()=>{const browser=await chromium.launch({channel:'chrome',headless:true});try{
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- const cases=[['katame','shime',0,'katame-waza/shime-waza/nami-juji-jime','#practice-screen'],['katame','shime',1,'katame-waza/shime-waza/kata-juji-jime','#practice-screen'],['katame','shime',2,'katame-waza/shime-waza/gyaku-juji-jime','#practice-screen'],['katame','kansetsu',0,'katame-waza/kansetsu-waza/ude-garami','#throw-screen'],['katame','osaekomi',0,'katame-waza/osaekomi-waza/kesa-gatame','#throw-screen'],['throws',null,0,'throws/o-soto-gari','#throw-screen'],['throws',null,1,'throws/o-uchi-gari','#throw-screen'],['throws',null,2,'throws/ippon-seoi-nage','#throw-screen'],['basics',null,0,'basics/belt','#belt-screen'],['basics',null,1,'basics/hindu-push-up','#baemilgi-screen']];
+ const cases=[['katame','shime',0,'katame-waza/shime-waza/nami-juji-jime','#practice-screen'],['katame','shime',1,'katame-waza/shime-waza/kata-juji-jime','#practice-screen'],['katame','shime',2,'katame-waza/shime-waza/gyaku-juji-jime','#practice-screen'],['katame','kansetsu',0,'katame-waza/kansetsu-waza/juji-gatame','#throw-screen'],['katame','osaekomi',0,'katame-waza/osaekomi-waza/kesa-gatame','#throw-screen'],['throws',null,0,'throws/o-soto-gari','#throw-screen'],['throws',null,1,'throws/o-uchi-gari','#throw-screen'],['throws',null,2,'throws/ippon-seoi-nage','#throw-screen'],['basics',null,0,'basics/belt','#belt-screen'],['basics',null,1,'basics/hindu-push-up','#baemilgi-screen']];
  for(const [course,group,lesson,path,screen]of cases){
   console.log('Checking '+path);await page.goto(base);await page.waitForFunction(()=>document.querySelector('.scene')?.dataset.shader==='ready');
   assert.equal(await page.locator('#camera,#motion,dialog').count(),0);
   await page.locator(`[data-course=${course}]`).click();if(group)await page.locator(`[data-group=${group}]`).click();
-  await page.locator(`[data-lesson="${lesson}"]`).click();await page.locator('#start').click();
+  await page.locator(`[data-lesson="${lesson}"]`).click();
+  if(group==='kansetsu'){
+   assert.deepEqual(await page.locator('#tech-list [data-lesson]').evaluateAll(items=>items.map(item=>item.firstChild.textContent)),['팔가로누워꺾기']);
+   assert.match(await page.locator('#start').innerText(),/^기술 보기/);
+  }
+  await page.locator('#start').click();
   await page.waitForURL(base+path);await page.locator(screen).waitFor({state:'visible'});
-  await page.locator(screen+' canvas:visible').first().waitFor({state:'visible'});
+  if(group==='kansetsu'){
+   assert.equal(await page.locator(screen+' h1').innerText(),'팔가로누워꺾기');
+   assert.equal(await page.locator('#ground-scene,#ground-start,#ground-phone').count(),0);
+  }else await page.locator(screen+' canvas:visible').first().waitFor({state:'visible'});
   if(screen==='#belt-screen')await page.waitForFunction(()=>document.querySelector('#belt-canvas').dataset.sourceState==='ready');
   await page.waitForFunction(()=>document.querySelector('.lesson-atmosphere')?.dataset.shader==='ready');
   assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(226, 225, 217)');

@@ -69,6 +69,10 @@ async function openGround(t){
  active=t;const request=++lessonRequest;
  $('practice-screen').hidden=$('belt-screen').hidden=$('baemilgi-screen').hidden=true;$('throw-screen').hidden=false;$('back-menu').hidden=false;
  document.title=`${t.name} · Just Judo`;window.scrollTo(0,0);
+ if(t.overviewOnly){
+  $('throw-screen').innerHTML=`<header class="throw-heading"><div><div class="eyebrow">${t.roman}</div><h1>${t.name}</h1><p>${t.description}</p></div><span class="throw-kanji" lang="ja">${t.kanji}</span></header>`;
+  return;
+ }
  $('throw-screen').textContent=throwText('준비 중…','Loading…');
  try{groundModule??=import('./ground-lesson.js');const module=await groundModule;if(request===lessonRequest&&!$('throw-screen').hidden)module.openGroundLesson(t);}
  catch(error){groundModule=null;if(request===lessonRequest)$('throw-screen').textContent=throwText('화면을 불러오지 못했습니다. 다시 열어 주세요.','Could not load the lesson. Please reopen it.');console.error(error);}

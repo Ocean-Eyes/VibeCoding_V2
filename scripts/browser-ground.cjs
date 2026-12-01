@@ -6,7 +6,11 @@ const fixture=fs.readFileSync('tests/ground-fixture.mjs','utf8').replace('export
 await page.route('**/src/tracker.js*',r=>r.fulfill({contentType:'text/javascript',body:fixture+`;
 self.onmessage=({data})=>{if(data.type==='init')self.postMessage({type:'ready'});if(data.type==='frame'){const aspect=data.bitmap.height/data.bitmap.width;data.bitmap.close();const f=data.phase<0?{points:null,hands:[]}:groundFixture(data.id,data.phase,aspect);self.postMessage({type:'result',...f,time:data.time});}};`}));
 const base=process.env.SITE_URL||'http://localhost:5173/dist';
-for(const [id,group,menuGroup,name]of [['ude-garami','kansetsu-waza','kansetsu','팔얽어비틀기'],['kesa-gatame','osaekomi-waza','osaekomi','곁누르기']]){
+const publishedScenes=[
+ // ['ude-garami','kansetsu-waza','kansetsu','팔얽어비틀기'],
+ ['kesa-gatame','osaekomi-waza','osaekomi','곁누르기']
+];
+for(const [id,group,menuGroup,name]of publishedScenes){
  await page.goto(base+'/katame-waza/'+group);
  await page.locator('[data-group="'+menuGroup+'"]').click();
  await page.locator('#tech-list [data-lesson]').filter({hasText:name}).click();

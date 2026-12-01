@@ -6,7 +6,7 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/katame-waza/kansetsu-waza/ude-garami",
+      "source": "/katame-waza/kansetsu-waza/juji-gatame",
       "destination": "/practice.html"
     },
     {
