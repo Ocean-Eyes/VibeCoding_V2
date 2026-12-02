@@ -8,12 +8,21 @@ const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,k)=
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 const trouserCircle=Array.from({length:12},(_,i)=>[Math.cos(i*Math.PI/6),Math.sin(i*Math.PI/6)]);
 
-export function trouserRings(leg){
+export function footGeometry(rig,leg){
+ const forward=horizontalForward(leg.footYaw??rig.yaw);
+ const up=[0,1,0],right=leg.footYaw===undefined?rig.right:cross(forward,up);
+ const basis=leg.footBasis??[right,up,forward];
+ return {basis,center:add(leg.end,add(mul(basis[2],.065),mul(basis[1],-.027)))};
+}
+
+export function trouserRings(leg,hip=null){
  const upper=unit(sub(leg.joint,leg.root)),lower=unit(sub(leg.end,leg.joint));
  const across=unit(cross(upper,lower));
  const before=add(leg.joint,mul(upper,-.088));
  const after=add(leg.joint,mul(lower,.088));
- const stations=[[leg.root,upper,.104],[add(leg.root,mul(upper,.19)),upper,.099],[before,upper,.083]];
+ const stations=hip?[[hip,upper,.068],[add(leg.root,mul(upper,.067)),upper,.104]]:
+  [[leg.root,upper,.104]];
+ stations.push([add(leg.root,mul(upper,.19)),upper,.099],[before,upper,.083]);
  for(const [t,radius] of [[.25,.079],[.5,.077],[.75,.075]]){
   const q=1-t;
   const center=add(add(mul(before,q*q),mul(leg.joint,2*q*t)),mul(after,t*t));
@@ -75,8 +84,8 @@ export function bodyShapes(rig){
    out.push(tubeBody('leg.'+side+'.thigh',leg.root,leg.joint,...BODY_SIZE.thigh),tubeBody('leg.'+side+'.shin',leg.joint,leg.end,...BODY_SIZE.shin));
    out.push(ellipsoidBody('leg.'+side+'.knee',leg.joint,[.085,.085,.085],basis));
   }
-  const f=horizontalForward(leg.footYaw??rig.yaw),right=leg.footYaw===undefined?rig.right:cross(f,[0,1,0]);
-  out.push(ellipsoidBody('foot.'+side,add(leg.end,add(mul(f,.065),[0,-.027,0])),BODY_SIZE.foot,[right,[0,1,0],f]));
+  const foot=footGeometry(rig,leg);
+  out.push(ellipsoidBody('foot.'+side,foot.center,BODY_SIZE.foot,foot.basis));
  }
  for(const [side,arm] of Object.entries(rig.arms)){
   const cuff=add(arm.joint,mul(sub(arm.end,arm.joint),.82));

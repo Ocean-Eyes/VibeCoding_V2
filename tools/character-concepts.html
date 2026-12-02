@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>캐릭터 시안 · Just Judo</title>
+ <link rel="stylesheet" href="./character-concepts.css">
+ <script type="module" src="./character-concepts.js"></script>
+</head>
+<body>
+ <main>
+  <header>
+   <h1>캐릭터 시안</h1>
+   <a href="./pose-editor.html">포즈 편집기</a>
+  </header>
+  <div class="tabs" role="tablist" aria-label="캐릭터 시안">
+   <button type="button" id="realistic" role="tab" aria-selected="true" aria-controls="realistic-panel">A. 실사형</button>
+   <button type="button" id="stylized" role="tab" aria-selected="false" aria-controls="stylized-panel" tabindex="-1">B. 스포츠 게임풍</button>
+   <button type="button" id="low-poly" role="tab" aria-selected="false" aria-controls="low-poly-panel" tabindex="-1">C. 로우폴리</button>
+  </div>
+  <section id="realistic-panel" role="tabpanel" aria-labelledby="realistic" tabindex="0">
+   <div class="views">
+    <figure><img src="./character-concepts/realistic-body.jpg" alt="실사형 캐릭터의 전신"><figcaption>전신</figcaption></figure>
+    <figure><img src="./character-concepts/realistic-face.jpg" alt="실사형 캐릭터의 얼굴"><figcaption>얼굴</figcaption></figure>
+   </div>
+   <footer><p>실제 사람에 가까운 얼굴과 체형</p><a href="./character-concepts/credits.txt">Rocketbox / Avatar Studio · MIT</a></footer>
+  </section>
+  <section id="stylized-panel" role="tabpanel" aria-labelledby="stylized" tabindex="0" hidden>
+   <div class="views">
+    <figure><img src="./character-concepts/stylized-body.jpg" alt="스포츠 게임풍 캐릭터의 전신"><figcaption>전신</figcaption></figure>
+    <figure><img src="./character-concepts/stylized-face.jpg" alt="스포츠 게임풍 캐릭터의 얼굴"><figcaption>얼굴</figcaption></figure>
+   </div>
+   <footer><p>근육과 실루엣이 강조된 인체</p><a href="https://quaternius.com/packs/universalbasecharacters.html">Quaternius · CC0</a></footer>
+  </section>
+  <section id="low-poly-panel" role="tabpanel" aria-labelledby="low-poly" tabindex="0" hidden>
+   <div class="views">
+    <figure><img src="./character-concepts/low-poly-body.jpg" alt="로우폴리 캐릭터의 전신"><figcaption>전신</figcaption></figure>
+    <figure><img src="./character-concepts/low-poly-face.jpg" alt="로우폴리 캐릭터의 얼굴"><figcaption>얼굴</figcaption></figure>
+   </div>
+   <footer><p>각진 면으로 몸의 방향이 또렷한 로우폴리</p><a href="https://opengameart.org/content/low-poly-human-male-simple-ik-rig">Videroboy / danm3d · CC0</a></footer>
+  </section>
+ </main>
+</body>
+</html>

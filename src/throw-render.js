@@ -1,5 +1,5 @@
 import {add,sub,mul,unit,cross,dot} from './throw-motion.js';
-import {BODY_SIZE,JACKET_ROWS,TROUSER_SEAT_RADII,horizontalForward,tubeBody,ellipsoidBody,trouserRings} from './throw-body.js';
+import {BODY_SIZE,JACKET_ROWS,TROUSER_SEAT_RADII,footGeometry,tubeBody,ellipsoidBody,trouserRings} from './throw-body.js';
 
 const WHITE=[.88,.91,.91],BLUE=[.23,.48,.62],SKIN=[.78,.61,.46],BELT=[.075,.09,.10],GOLD=[.91,.68,.32];
 const circle=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
@@ -103,16 +103,116 @@ function hand(out,arm,rig,grasp,side,color=SKIN,reference=false){
  const thumb=side==='right'?-1:1;
  tube(out,at(thumb*.026,-.010,0),at(thumb*.033,-.009,.023),.010,.009,color,8);tube(out,at(thumb*.033,-.009,.023),at(thumb*.012,-.008,.040),.009,.007,color,8);
 }
-function trousers(out,leg,color){
- const rings=trouserRings(leg);
- for(let i=1;i<rings.length;i++)for(let j=0;j<rings[i].length;j++){
+function drawRings(out,rings,color,closed=true){
+ for(let i=1;i<rings.length;i++)for(let j=0;j<rings[i].length-Number(!closed);j++){
   const k=(j+1)%rings[i].length;
   const [a,b,c,d]=[rings[i-1][j],rings[i][j],rings[i][k],rings[i-1][k]];
   triangle(out,a.point,b.point,c.point,color,[a.normal,b.normal,c.normal]);
   triangle(out,a.point,c.point,d.point,color,[a.normal,c.normal,d.normal]);
  }
+}
+function trousers(out,leg,color,hip){
+ const rings=trouserRings(leg,hip);
+ drawRings(out,rings,color);
  const cuff=rings.at(-1);
  for(let j=0;j<cuff.length;j++)triangle(out,leg.end,cuff[j].point,cuff[(j+1)%cuff.length].point,color);
+}
+
+// Keep the editor's plain head and joint profile under the judogi.
+const FIGURE_PROFILE=[
+ [-.145,0,0,-.005],[-.12,.133,.083,-.009],[-.075,.176,.112,-.016],
+ [0,.199,.126,-.012],[.045,.191,.117,-.010],[.100,.180,.108,-.008],[.175,.167,.100,-.004],
+ [.285,.190,.124,.001],[.375,.218,.134,.004],[.445,.226,.121,.001],
+ [.487,.201,.100,-.006],[.518,.135,.076,-.005],[.548,.071,.058,.005],
+ [.581,.051,.052,.011],[.607,.048,.054,.017],[.633,.061,.073,.022],
+ [.660,.077,.087,.013],[.704,.081,.093,.002],[.749,.076,.088,-.007],
+ [.781,.057,.069,-.010],[.798,.029,.037,-.010],[.804,0,0,-.010],
+];
+
+function editorTorso(out,rig,color){
+ const rings=FIGURE_PROFILE.map(([height,width,depth,offset],i)=>{
+  const before=FIGURE_PROFILE[Math.max(0,i-1)],after=FIGURE_PROFILE[Math.min(i+1,FIGURE_PROFILE.length-1)];
+  const span=after[0]-before[0];
+  return circle.map(([x,z])=>{
+   const side=x*depth,front=z*width;
+   const slope=(side*x*(after[1]-before[1])+front*(z*(after[2]-before[2])+after[3]-before[3]))/span;
+   const normal=width?unit(add(add(mul(rig.right,side),mul(rig.forward,front)),mul(rig.up,-slope))):
+    mul(rig.up,i===0?-1:1);
+   return {point:rig.at(x*width,height,z*depth+offset),normal};
+  });
+ });
+ for(let i=1;i<rings.length;i++){
+  const height=FIGURE_PROFILE[i][0];
+  const material=height>.548?SKIN:height>.045&&height<=.1?BELT:color;
+  drawRings(out,[rings[i-1],rings[i]],material);
+ }
+
+ const opening=[[.33,0],[.375,.030],[.445,.061],[.487,.066],[.518,.060],[.548,.047]];
+ const front=(x,height,lift)=>{
+  const upper=FIGURE_PROFILE.findIndex(row=>row[0]>=height);
+  const [y0,w0,d0,z0]=FIGURE_PROFILE[upper-1], [y1,w1,d1,z1]=FIGURE_PROFILE[upper];
+  const t=(height-y0)/(y1-y0),width=w0+(w1-w0)*t,depth=d0+(d1-d0)*t;
+  const z=(z0+(z1-z0)*t)+depth*Math.sqrt(Math.max(0,1-(x/width)**2));
+  return rig.at(x,height,z+lift);
+ };
+ const normal=rig.forward;
+ const panel=(path,material,lift)=>drawRings(out,path.map(([height,left,right])=>
+  Array.from({length:7},(_,i)=>({point:front(left+(right-left)*i/6,height,lift),normal}))),material,false);
+ panel(opening.map(([height,width])=>[height,-width,width]),SKIN,.003);
+ const trim=color.map(value=>Math.min(1,value*1.08+.035));
+ const underlap=opening.map(([height,width])=>[height,width-.003,width+.027]);
+ const overlap=opening.map(([height,width])=>[height,-width-.027,-width+.003]);
+ overlap.unshift([.100,.076,.106],[.175,.050,.080],[.285,-.002,.028]);
+ panel(underlap,trim,.008);
+ panel(overlap,trim,.010);
+ const knot=front(0,.075,.022);
+ ellipsoid(out,knot,[.036,.025,.016],[rig.right,rig.up,rig.forward],BELT);
+ for(const side of [-1,1]){
+  ribbon(out,[knot,front(side*.046,.014,.020),front(side*.081,-.061,.015)],.034,normal,BELT);
+ }
+}
+
+function editorArm(out,rig,arm,side,color){
+ const upper=unit(sub(arm.joint,arm.root)),lower=unit(sub(arm.end,arm.joint));
+ const shoulder=rig.at(side==='left'?-.146:.146,.463);
+ const across=cross(upper,lower);
+ const reference=Math.abs(dot(upper,rig.forward))<.9?rig.forward:rig.right;
+ const lateral=unit(Math.hypot(...across)>.001?across:cross(upper,reference));
+ const before=sub(arm.joint,mul(upper,.092)),after=add(arm.joint,mul(lower,.092));
+ const nodes=[
+  [shoulder,upper,0],[sub(arm.root,mul(upper,.033)),upper,.043],
+  [arm.root,upper,.065],[add(arm.root,mul(upper,.057)),upper,.075],
+  [add(arm.root,mul(upper,.134)),upper,.069],
+  [before,upper,.053],
+ ];
+ for(const t of [.25,.5,.75]){
+  const q=1-t;
+  const point=add(add(mul(before,q*q),mul(arm.joint,2*q*t)),mul(after,t*t));
+  nodes.push([point,unit(add(mul(upper,q),mul(lower,t))),.050]);
+ }
+ nodes.push([after,lower,.050],[add(arm.joint,mul(lower,.17)),lower,.048],
+  [sub(arm.end,mul(lower,.039)),lower,.043],[sub(arm.end,mul(lower,.031)),lower,.034],[arm.end,lower,.031]);
+ const rings=nodes.map(([center,axis,radius])=>{
+  const radial=cross(axis,lateral);
+  return circle.map(([x,z])=>{
+   const normal=add(mul(lateral,x),mul(radial,z));
+   return {point:add(center,mul(normal,radius)),normal};
+  });
+ });
+ drawRings(out,rings.slice(0,-2),color);
+ drawRings(out,rings.slice(-3,-1),color.map(value=>value*.85));
+ drawRings(out,rings.slice(-2),SKIN);
+ ellipsoid(out,add(arm.end,mul(lower,.025)),[.034,.058,.027],[lateral,lower,cross(lower,lateral)],SKIN);
+}
+
+function editorPerson(out,rig,color){
+ editorTorso(out,rig,color);
+ for(const [side,leg] of Object.entries(rig.legs)){
+  trousers(out,leg,color,rig.at(side==='left'?-.113:.113,.025,-.009));
+  const foot=footGeometry(rig,leg);
+  ellipsoid(out,foot.center,BODY_SIZE.foot,foot.basis,SKIN);
+ }
+ for(const [side,arm] of Object.entries(rig.arms))editorArm(out,rig,arm,side,color);
 }
 function person(out,rig,color,performer=false,grasps=null,prefix='person'){
  out.part=prefix+'.body';
@@ -123,10 +223,8 @@ function person(out,rig,color,performer=false,grasps=null,prefix='person'){
   else{
    tube(out,leg.root,leg.joint,...BODY_SIZE.thigh,color);tube(out,leg.joint,leg.end,...BODY_SIZE.shin,color);ellipsoid(out,leg.joint,[.085,.085,.085],basis,color);
   }
-  const flatForward=horizontalForward(leg.footYaw??rig.yaw);
-  const footRight=leg.footYaw===undefined?rig.right:cross(flatForward,[0,1,0]);
-  const foot=add(leg.end,add(mul(flatForward,.065),[0,-.027,0]));
-  ellipsoid(out,foot,BODY_SIZE.foot,[footRight,[0,1,0],flatForward],SKIN);
+  const foot=footGeometry(rig,leg);
+  ellipsoid(out,foot.center,BODY_SIZE.foot,foot.basis,SKIN);
  }
  jacket(out,rig,color);
  tube(out,rig.at(0,.48),rig.neck,.065,.06,SKIN);
@@ -146,14 +244,24 @@ function person(out,rig,color,performer=false,grasps=null,prefix='person'){
   out.part=prefix+'.'+side+'.hand';hand(out,arm,rig,grasps?.[side],side);
  }
 }
+export function actorFloor(rig){
+ const vertices=[];
+ editorPerson(vertices,rig,WHITE);
+ let floor=Infinity;
+ for(let i=1;i<vertices.length;i+=9)floor=Math.min(floor,vertices[i]);
+ return floor;
+}
 function disk(out,center,rx,rz,color){for(let i=0;i<16;i++){const j=(i+1)%16;triangle(out,center,add(center,[circle[i][0]*rx,0,circle[i][1]*rz]),add(center,[circle[j][0]*rx,0,circle[j][1]*rz]),color);}}
-function scene(pose,solo,performerColor=WHITE,shapes=null,only=null){
- const out=[],mat=[.25,.33,.32];out.shapes=shapes;out.only=only;out.part='mat';
+function drawMat(out){
+ const mat=[.25,.33,.32];out.part='mat';
  triangle(out,[-2.8,-.006,-2.8],[2.8,-.006,-2.8],[2.8,-.006,2.8],mat);triangle(out,[-2.8,-.006,-2.8],[2.8,-.006,2.8],[-2.8,-.006,2.8],mat);
  for(let x=-2.5;x<=2.5;x+=.5){tube(out,[x,-.002,-2.5],[x,-.002,2.5],.002,.002,[.36,.43,.40],4);tube(out,[-2.5,-.002,x],[2.5,-.002,x],.002,.002,[.36,.43,.40],4);}
+}
+function scene(pose,solo,performerColor=WHITE,shapes=null,only=null,groundActor=null){
+ const out=[];out.shapes=shapes;out.only=only;drawMat(out);
  if(pose.ground){
-  person(out,pose.uke,BLUE,false,pose.ukeGrips,'uke');
-  if(pose.resting)return new Float32Array(out);
+  if(groundActor!=='tori')person(out,pose.uke,BLUE,false,pose.ukeGrips,'uke');
+  if(groundActor==='uke'||pose.resting)return new Float32Array(out);
   if(pose.armsOnly){
    for(const [side,arm]of Object.entries(pose.tori.arms)){
     const color=side==='right'?GOLD:[.80,.43,.33];
@@ -183,7 +291,7 @@ function scene(pose,solo,performerColor=WHITE,shapes=null,only=null){
 // Collision QA consumes the same tube and palm/finger meshes as WebGL.
 export function groundContactShapes(pose,prefix=null){const shapes=[];scene(pose,false,WHITE,shapes,prefix);return shapes.filter(p=>/^(tori|uke)\.(left|right)\./.test(p.id));}
 function shader(gl,type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
-export function createThrowRenderer(canvas){
+export function createThrowRenderer(canvas,{editor=false}={}){
  const gl=canvas.getContext('webgl',{alpha:false,antialias:true,preserveDrawingBuffer:true});
  if(!gl)throw Error('WebGL unavailable');
  const program=gl.createProgram(),vs=shader(gl,gl.VERTEX_SHADER,`
@@ -193,23 +301,60 @@ export function createThrowRenderer(canvas){
  void main(){vec3 p=position-center;gl_Position=vec4(dot(p,cameraRight)*scale.x,dot(p,cameraUp)*scale.y,-dot(p,cameraDepth)/8.,1.);
  float light=.63+.37*max(0.,dot(normalize(normal),normalize(vec3(-.4,.85,.6))));litColor=color*light;}`),fs=shader(gl,gl.FRAGMENT_SHADER,`precision mediump float;varying vec3 litColor;void main(){gl_FragColor=vec4(litColor,1.);}`);
  gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
- const buffer=gl.createBuffer();gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
- for(const [i,name] of ['position','normal','color'].entries()){const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12);}
+ const buffer=editor?null:gl.createBuffer();
+ const locations=['position','normal','color'].map(name=>gl.getAttribLocation(program,name));
+ gl.useProgram(program);
+ for(const loc of locations)gl.enableVertexAttribArray(loc);
+ function bind(vertices){
+  gl.bindBuffer(gl.ARRAY_BUFFER,vertices);
+  locations.forEach((loc,i)=>gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12));
+ }
+ if(buffer)bind(buffer);
+ const actors=editor?Object.fromEntries(['mat','tori','uke'].map(id=>[id,{buffer:gl.createBuffer(),rig:null,count:0}])):null;
+ function prepare(part,vertices,usage){
+  bind(part.buffer);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),usage);
+  part.count=vertices.length/9;
+ }
+ if(actors){const mat=[];drawMat(mat);prepare(actors.mat,mat,gl.STATIC_DRAW);}
  const uniforms=Object.fromEntries(['cameraRight','cameraUp','cameraDepth','scale','center'].map(n=>[n,gl.getUniformLocation(program,n)]));
  gl.enable(gl.DEPTH_TEST);gl.clearColor(.105,.15,.175,1);
  let current=null,data=null;
  return {
-  draw(pose,{yaw=1.05,pitch=.22,solo=false,gold=false,center=[0,.84,0],extent:customExtent=null}={}){
-   const size=canvas.getBoundingClientRect(),ratio=Math.min(window.devicePixelRatio||1,1.5),w=Math.max(1,Math.round(size.width*ratio)),h=Math.max(1,Math.round(size.height*ratio));
+  draw(pose,{yaw=1.05,pitch=.22,solo=false,gold=false,groundActor=null,center=[0,.84,0],extent:customExtent=null,preview=false,size=null}={}){
+   const {width,height}=size??canvas.getBoundingClientRect();
+   const ratio=Math.min(window.devicePixelRatio||1,preview?1:1.5),w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
-   const key=pose.id+':'+pose.time+':'+solo+':'+gold+':'+!!pose.resting;if(current!==key){data=scene(pose,solo,gold?GOLD:WHITE);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);current=key;}
+   if(!actors){
+    const key=pose.id+':'+pose.time+':'+solo+':'+gold+':'+groundActor+':'+!!pose.resting;
+    if(current!==key){data=scene(pose,solo,gold?GOLD:WHITE,null,null,groundActor);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);current=key;}
+   }
    const depth=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)],right=[Math.cos(yaw),0,-Math.sin(yaw)],up=cross(depth,right);
    gl.uniform3fv(uniforms.center,center);gl.uniform3fv(uniforms.cameraRight,right);gl.uniform3fv(uniforms.cameraUp,up);gl.uniform3fv(uniforms.cameraDepth,depth);
    const extent=customExtent??Math.max(2.75,3.7*h/w);gl.uniform2f(uniforms.scale,2/(extent*w/h),2/extent);
-   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,data.length/9);
+   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   if(actors){
+    const mat=actors.mat;
+    bind(mat.buffer);gl.drawArrays(gl.TRIANGLES,0,mat.count);
+    for(const id of ['uke','tori']){
+     if(groundActor&&groundActor!==id)continue;
+     const part=actors[id],rig=pose[id];
+     if(part.rig!==rig){
+      const vertices=[];
+      editorPerson(vertices,rig,id==='tori'?GOLD:[.32,.57,.72]);
+      prepare(part,vertices,gl.DYNAMIC_DRAW);
+      part.rig=rig;
+     }else bind(part.buffer);
+     gl.drawArrays(gl.TRIANGLES,0,part.count);
+    }
+   }else gl.drawArrays(gl.TRIANGLES,0,data.length/9);
    canvas.dataset.time=pose.time.toFixed(4);canvas.dataset.technique=pose.id;canvas.dataset.solo=String(solo);canvas.dataset.resting=String(!!pose.resting);
   },
-  dispose(){gl.deleteBuffer(buffer);gl.deleteProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);gl.getExtension('WEBGL_lose_context')?.loseContext();},
+  dispose(){
+   if(actors)for(const part of Object.values(actors))gl.deleteBuffer(part.buffer);
+   else gl.deleteBuffer(buffer);
+   gl.deleteProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);gl.getExtension('WEBGL_lose_context')?.loseContext();
+  },
  };
 }
 
