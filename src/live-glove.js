@@ -27,14 +27,8 @@ function roundedHull(path,points){
   path.lineTo(before.x,before.y);path.quadraticCurveTo(p.x,p.y,after.x,after.y);
  }path.closePath();
 }
-// A single softly shaded silhouette has no drawn joint spheres, nails or knuckle lines.
-// All five finger curves come directly from the 21 live landmarks, including partial curls.
-function paintGlove(ctx,hand,palm,elbow=null,thumbInside=false){
- if(!hand||hand.length!==21)return;
- const wrist=hand[0],size=Math.max(distance(wrist,hand[9]),distance(hand[5],hand[17])),r=size*.115;
- if(size<2)return;
- const path=new Path2D(),axis={x:hand[9].x-wrist.x,y:hand[9].y-wrist.y},len=Math.max(.001,Math.hypot(axis.x,axis.y));
- const nx=-axis.y/len,ny=axis.x/len;
+function handOutline(hand,wrist,size,nx,ny,thumbInside){
+ const path=new Path2D(),r=size*.115;
  const cuff=[{x:wrist.x+nx*size*.22,y:wrist.y+ny*size*.22},{x:wrist.x-nx*size*.22,y:wrist.y-ny*size*.22}];
  // Order the wrist edges by proximity to the thumb side; this survives hand rotation.
  if(distance(cuff[0],hand[1])>distance(cuff[1],hand[1]))cuff.reverse();
@@ -46,6 +40,17 @@ function paintGlove(ctx,hand,palm,elbow=null,thumbInside=false){
    const start=1+digit*4,ids=[start,start+1,start+2,start+3],radius=r*(digit===0?1.16:digit===4?.83:1);
    tube(path,ids.map(i=>hand[i]),[radius*1.08,radius,radius*.87,radius*.78]);
  }
+ return path;
+}
+
+// A single softly shaded silhouette has no drawn joint spheres, nails or knuckle lines.
+// All five finger curves come directly from the 21 live landmarks, including partial curls.
+function paintGlove(ctx,hand,palm,elbow=null,thumbInside=false){
+ if(!hand||hand.length!==21)return;
+ const wrist=hand[0],size=Math.max(distance(wrist,hand[9]),distance(hand[5],hand[17]));
+ if(size<2)return;
+ const axis={x:hand[9].x-wrist.x,y:hand[9].y-wrist.y},len=Math.max(.001,Math.hypot(axis.x,axis.y));
+ const nx=-axis.y/len,ny=axis.x/len,path=handOutline(hand,wrist,size,nx,ny,thumbInside);
  // A short, tapering cuff meets the tracked forearm instead of ending in a stick.
  const end=elbow?mix(wrist,elbow,.8):{x:wrist.x-axis.x*.7,y:wrist.y-axis.y*.7};
  const arm=new Path2D();tube(arm,[end,wrist,mix(wrist,hand[9],.25)],[size*.34,size*.23,size*.27]);
@@ -78,4 +83,49 @@ export function drawLiveGlove(ctx,hand,palm,elbow=null,thumbInside=false,opacity
  const paint=surface.getContext('2d');paint.setTransform(1,0,0,1,0,0);paint.clearRect(0,0,512,512);
  paint.setTransform(s,0,0,s,-x*s,-y*s);paintGlove(paint,hand,palm,elbow,thumbInside);
  ctx.save();ctx.globalAlpha=opacity;ctx.drawImage(surface,0,0,w*s,h*s,x,y,w,h);ctx.restore();
+}
+
+const armColors={
+ guide:['#ab9c85','#e4d6bb','#f8ead6','#e8c9a9'],
+ matched:['#819f8c','#b1d6be','#d7e9d6','#cce1cc'],
+ live:['#426f9c','#77aee6','#a4d1fa','#99c7f3'],
+};
+
+export function drawPracticeArm(ctx,{shoulder,elbow,wrist},scale,{left,mirrored=true,tone='guide',curl=false}){
+ const length=distance(elbow,wrist);
+ if(length<1)return;
+ const dx=(wrist.x-elbow.x)/length,dy=(wrist.y-elbow.y)/length;
+ const nx=-dy,ny=dx,palm=scale*.093;
+ const side=left===mirrored?-1:1;
+ const point=(forward,across)=>({
+  x:wrist.x+palm*(dx*forward+nx*across*side),
+  y:wrist.y+palm*(dy*forward+ny*across*side),
+ });
+ // Pose tracking supplies the wrist and forearm. These finger shapes are illustrative.
+ const thumb=curl?[[.28,.21],[.48,.41],[.68,.39],[.87,.25]]:
+  [[.28,.26],[.49,.42],[.70,.59],[.91,.56]];
+ const hand=[wrist,...thumb.map(([x,y])=>point(x,y))];
+ for(const [offset,spread,length] of [[.30,.07,.68],[.09,.02,.78],[-.13,-.02,.71],[-.34,-.06,.55]]){
+  const reach=curl?length*.63:length;
+  hand.push(point(.90,offset),point(.90+reach*.46,offset+spread*.4),
+   point(.90+reach*.82,offset+spread*.7),point(.90+reach*(curl?.74:1),offset+spread));
+ }
+ const outline=new Path2D(),forearm=[elbow,mix(elbow,wrist,.28),mix(elbow,wrist,.74),wrist];
+ const radii=[.051,.055,.042,.024].map(radius=>radius*scale);
+ if(shoulder&&distance(shoulder,elbow)>1){
+  forearm.unshift(shoulder,mix(shoulder,elbow,.48));
+  radii.unshift(.067*scale,.062*scale);
+ }
+ tube(outline,forearm,radii);
+ const [shadow,middle,light,skin]=armColors[tone];
+ const across=scale*.063,mid=mix(elbow,wrist,.35);
+ const sleeve=ctx.createLinearGradient(mid.x-nx*across,mid.y-ny*across,mid.x+nx*across,mid.y+ny*across);
+ sleeve.addColorStop(0,shadow);sleeve.addColorStop(.38,middle);sleeve.addColorStop(.68,light);sleeve.addColorStop(1,middle);
+ const glove=ctx.createLinearGradient(wrist.x-nx*palm*.55,wrist.y-ny*palm*.55,wrist.x+nx*palm*.55,wrist.y+ny*palm*.55);
+ glove.addColorStop(0,middle);glove.addColorStop(.48,light);glove.addColorStop(1,skin);
+ ctx.save();
+ ctx.globalAlpha=tone==='live'?.92:.78;
+ ctx.fillStyle=sleeve;ctx.fill(outline);
+ ctx.fillStyle=glove;ctx.fill(handOutline(hand,wrist,palm,nx,ny,false));
+ ctx.restore();
 }

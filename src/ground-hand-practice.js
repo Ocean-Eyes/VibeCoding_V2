@@ -99,8 +99,8 @@ export function groundHandMatch(hands,targets,radius){
 export function kesaForearms(uke){
  const leftSleeve=rightUpperSleeve(uke),[armpit]=leftArmpit(uke);
  return [
-  {elbow:uke.at(.50,.22),wrist:leftSleeve},
-  {elbow:uke.at(.10,.34),wrist:uke.at(-.34,.41),through:armpit},
+  {shoulder:uke.at(.78,.33),elbow:uke.at(.50,.22),wrist:leftSleeve},
+  {shoulder:uke.at(.34,.13),elbow:uke.at(.10,.34),wrist:uke.at(-.34,.41),through:armpit},
  ];
 }
 

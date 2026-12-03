@@ -63,6 +63,28 @@ function waitForArms(page,live,matched){
  },[live,matched]);
 }
 
+async function checkArmSilhouettes(page,live){
+ const parts=await page.locator('#ground-hands').evaluate((canvas,live)=>{
+  const {width,height}=canvas.getBoundingClientRect();
+  const sx=canvas.width/width,sy=canvas.height/height;
+  const ctx=canvas.getContext('2d');
+  const guides=JSON.parse(canvas.dataset.armGuides);
+  return guides.map(({elbow,wrist})=>{
+   const dx=wrist.x-elbow.x,dy=wrist.y-elbow.y,length=Math.hypot(dx,dy);
+   const painted=(along,across)=>{
+    const x=(elbow.x+dx*along-dy/length*across)*sx;
+    const y=(elbow.y+dy*along+dx/length*across)*sy;
+    const [r,g,b,a]=ctx.getImageData(Math.round(x),Math.round(y),1,1).data;
+    return a>130&&(live?b>r+35&&b>g:r>155&&g>135&&b>115);
+   };
+   const insideSleeve=width<500?4:7;
+   // Sample near the elbow, clear of the contact ring drawn over the wrist.
+   return [painted(.28,insideSleeve)&&painted(.28,-insideSleeve),painted(1+7/length,0)];
+  });
+ },live);
+ assert.deepEqual(parts,[[true,true],[true,true]],live?'tracked forearms and palms':'guide forearms and palms');
+}
+
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:[
   '--use-angle=swiftshader','--enable-unsafe-swiftshader',
@@ -110,6 +132,7 @@ function waitForArms(page,live,matched){
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),id);
     await page.screenshot({path:`${out}/${id}-${width}.png`,fullPage:true});
     const kesa=id==='kesa-gatame';
+    if(kesa)await checkArmSilhouettes(page,false);
     if(width===390&&!kesa)continue;
     const initial=await scene.evaluate(canvas=>canvas.toDataURL());
     const targets=await page.locator('#ground-hands').evaluate(element=>JSON.parse(element.dataset.targets));
@@ -126,6 +149,7 @@ function waitForArms(page,live,matched){
      for(const [mode,matched] of [['swapped',0],['backwards',1],['shallow',1],['valid',2],['empty',0]]){
       await feedForearms(page,mode,mirrored);
       await waitForArms(page,mode==='empty'?0:2,matched);
+      if(mode==='shallow'&&width===1440)await page.locator('#throw-screen .viewport').screenshot({path:`${out}/${id}-before-contact.png`});
      }
      await page.waitForFunction(()=>document.querySelector('#ground-hold').value===0);
      await feedForearms(page,'valid',mirrored);
@@ -146,7 +170,10 @@ function waitForArms(page,live,matched){
     assert.equal(await page.locator('#ground-score').innerText(),'2/2',id);
     const active=await scene.evaluate(canvas=>canvas.toDataURL());
     assert(active===initial,id+': the partner frame changed');
-    if(kesa)await page.screenshot({path:`${out}/${id}-live-${width}.png`,fullPage:true});
+    if(kesa){
+     await checkArmSilhouettes(page,true);
+     await page.screenshot({path:`${out}/${id}-live-${width}.png`,fullPage:true});
+    }
     await page.locator('#ground-stop').click();
     await waitForHands(page,0,0);
     assert(await page.locator('#ground-video').evaluate(element=>element.srcObject===null),id);
