@@ -34,15 +34,9 @@ const url=process.env.TEST_URL||'http://127.0.0.1:5173/dist/design/atmosphere.ht
   assert.equal(await page.locator('.space-mark').textContent(),'柔道');
   await page.locator('[data-course=katame]').click();
   const titles=()=>page.locator('[data-lesson]').evaluateAll(elements=>elements.map(e=>e.childNodes[0].textContent));
-  assert.deepEqual(await page.locator('[data-group]').allTextContents(),['조르기','꺾기','누르기']);
+  assert.deepEqual(await page.locator('[data-group]').allTextContents(),['조르기','누르기']);
   await page.locator('[data-group=shime]').click();assert.deepEqual(await titles(),['십자조르기','외십자조르기','역십자조르기']);
-  await page.locator('[data-group=kansetsu]').click();assert.deepEqual(await titles(),['팔가로누워꺾기']);
-  assert.equal(await page.locator('#lesson-index').textContent(),'01 / 01');
-  await page.locator('#start').click();
-  assert.equal(await page.locator('#preview-title').innerText(),'팔가로누워꺾기');
-  assert.equal(await page.locator('#switch-view').isVisible(),false);
-  await page.keyboard.press('Escape');
-  await page.locator('[data-group=osaekomi]').click();assert.deepEqual(await titles(),['곁누르기']);
+  await page.locator('[data-group=osaekomi]').click();assert.deepEqual(await titles(),['곁누르기','곁고쳐누르기','가로누르기','세로누르기']);
   const extension=await page.evaluate(()=>!!document.querySelector('#ink-fluid').getContext('webgl').getExtension('WEBGL_lose_context'));
   if(extension){
    await page.evaluate(()=>document.querySelector('#ink-fluid').getContext('webgl').getExtension('WEBGL_lose_context').loseContext());

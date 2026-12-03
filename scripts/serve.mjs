@@ -8,7 +8,7 @@ import visitorsAPI from '../api/visitors.js';
 import phoneCameraAPI,{createPairingHandler,memoryPairingStore} from '../api/phone-camera.js';
 const phoneAPI=process.env.PHONE_CAMERA_MEMORY==='1'?createPairingHandler((()=>{const store=memoryPairingStore();return ()=>store;})()):phoneCameraAPI;
 const root=fileURLToPath(new URL('../',import.meta.url));
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp'};
 const server=createServer(async(req,res)=>{
   try{
     const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);

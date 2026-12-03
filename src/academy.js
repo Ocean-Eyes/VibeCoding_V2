@@ -52,7 +52,7 @@ function openLesson(t){
   if(t.id==='belt'){void openBelt(t);return}
   active=t;$('belt-screen').hidden=true;
 
-  $('grip-left').textContent=tr('왼손 → 오른쪽 깃');$('grip-right').textContent=tr('오른손 → 왼쪽 깃');$('grip-caption').textContent=t.grip;$('source-link').href=t.source;
+  $('grip-left').textContent=tr('왼손 → 오른쪽 깃');$('grip-right').textContent=tr('오른손 → 왼쪽 깃');$('grip-caption').textContent=t.grip;
   $('practice-screen').hidden=false;$('back-menu').hidden=false;
   $('practice-title').textContent=t.name;$('practice-roman').textContent=t.roman;$('practice-grip').textContent=t.grip;
   document.title=`${t.name} · Just Judo`;void launchPractice(t);window.scrollTo(0,0);

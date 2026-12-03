@@ -1,4 +1,4 @@
-﻿/* Shared atmosphere skin for every practice and phone-camera page. */
+/* Shared atmosphere skin for every practice and phone-camera page. */
 :root{--paper:#e2e1d9;--panel:#eeede6ed;--ink:#293331;--muted:#64716b;--line:#43544833;--accent:#8b4931;--blue:#526e76;--serif:Arial,'Malgun Gothic',sans-serif}
 body{background:#e2e1d9;color:var(--ink);font-family:Arial,'Malgun Gothic',sans-serif}
 .lesson-atmosphere{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:radial-gradient(ellipse at 76% 40%,#ced2cb,transparent 65%),#e2e1d9;isolation:isolate}
@@ -20,18 +20,18 @@ h2,h3,.belt-current h2,.bm-board h2{font-family:var(--serif);font-weight:500}
 button:hover:not(:disabled){filter:none}.primary:hover:not(:disabled){background:#465b4e}.outline:hover:not(:disabled){background:#d4d7cb80}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #8b4931;outline-offset:4px}
 input,select{accent-color:#8b4931}select{background:#eeede6;color:var(--ink);border:1px solid var(--line);border-radius:0}
-.studio,.belt-studio,.belt-steps,.ground-coach,.throw-lesson-coach,.bm-board,.bm-demo,.phone-camera-shell{background:var(--panel);border:1px solid var(--line);box-shadow:none;border-radius:0}
+.studio,.belt-studio,.belt-steps,.throw-lesson-coach,.bm-board,.bm-demo,.phone-camera-shell{background:var(--panel);border:1px solid var(--line);box-shadow:none;border-radius:0}
 .coach,.coach-panel,.instruction-panel{background:var(--panel);border-color:var(--line);box-shadow:none}
 .throw-toolbar,.belt-toolbar,.bm-stage-top,.bm-demo .bm-stage-top{background:#e4e5dc;color:#59685e;border-bottom:1px solid var(--line);letter-spacing:1px}
 .throw-toolbar button,.belt-modes button,.belt-perspective-controls button,.bm-view-tabs button{background:transparent;color:var(--muted);border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
 .throw-toolbar button[aria-pressed=true],.belt-modes button[aria-pressed=true],.belt-perspective-controls button[aria-pressed=true],.bm-view-tabs button[aria-pressed=true]{background:#dedbcf66;border-color:var(--accent);color:var(--accent);box-shadow:none}
-.bm-demo-caption,.bm-readout,.ground-result,.throw-hud{background:#e1e3d9;color:var(--ink);border-top:1px solid var(--line)}
+.bm-demo-caption,.bm-readout,.throw-hud{background:#e1e3d9;color:var(--ink);border-top:1px solid var(--line)}
 .bm-demo-caption span,.bm-readout span,.bm-readout p{color:#59685e}
-.bm-readout strong,.ground-result strong,.throw-hud strong{color:#895b2d}
+.bm-readout strong,.throw-hud strong{color:#895b2d}
 .bm-stage{background:var(--panel);color:var(--ink);border-color:var(--line)}
 .belt-modes,.transport,.throw-controls,.throw-scrub,.throw-timeline{background:transparent;border-color:var(--line)}
-.ground-coach li,.throw-lesson-coach li,.pose-card,.belt-steps button{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
-.ground-coach li.current,.throw-lesson-coach li.current,.pose-card.selected,.belt-steps button[aria-current=true]{background:#b09a6f15;border-left:2px solid #956348;color:#65452d;box-shadow:none}
+.throw-lesson-coach li,.pose-card,.belt-steps button{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
+.throw-lesson-coach li.current,.pose-card.selected,.belt-steps button[aria-current=true]{background:#b09a6f15;border-left:2px solid #956348;color:#65452d;box-shadow:none}
 .bm-board{border-top:1px solid var(--line)}.bm-tabs [aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
 dialog,.phone-pair-dialog,.bm-result{background:#eeede6;color:var(--ink);border:1px solid #84918166;box-shadow:0 20px 80px #25362b33;border-radius:0}
 dialog::backdrop,.phone-pair-dialog::backdrop,.bm-result::backdrop{background:#3d494c99;backdrop-filter:blur(6px)}

@@ -201,9 +201,6 @@ $('save-trace').onclick=()=>{
  notify(tr('최근 30초의 좌표·판정 기록을 저장했습니다. 카메라 영상은 포함하지 않습니다.'));
 };
 $('stop').onclick=()=>{stop();notify(tr('연결을 종료했습니다. 카메라는 꺼져 있습니다.'))};
-function openVideo(){autoStart=false;running=false;hold=countdown=0;tapUntil=0;$('countdown').hidden=true;controls();$('video-title').textContent=activeTechnique.name;$('video-external').href=`https://www.youtube.com/watch?v=${activeTechnique.video}`;$('kodokan-player').src=`https://www.youtube-nocookie.com/embed/${activeTechnique.video}?rel=0`;$('video-dialog').showModal()}
-$('video-shortcut').onclick=openVideo;
-$('close-video').onclick=()=>$('video-dialog').close();$('video-dialog').addEventListener('close',()=>$('kodokan-player').removeAttribute('src'));
 $('play').onclick=()=>{if(mode==='idle'){void start();return}demonstrating=false;updatePose();tapUntil=0;collar.reset();running=!running;hold=0;if(running){const done=completed;if(done.size===POSES.length){done.clear();updatePose()}countdown=3;$('countdown').hidden=false;notify(tr('3초 뒤 시작합니다. 주먹을 쥐고 가이드에 양손을 맞추세요.'))}else{countdown=0;$('countdown').hidden=true;notify(tr('일시 정지했습니다. 카메라 추적은 계속되며 유지 시간은 누적하지 않습니다.'))}controls()};
 $('reset').onclick=()=>{collar.reset();tapUntil=0;hold=0;elapsed=0;countdown=running?3:0;notify(tr('현재 동작의 유지 시간과 연습 타이머를 초기화했습니다.'))};
 $('previous').onclick=()=>choose(selected-1);$('next').onclick=()=>choose(selected+1);

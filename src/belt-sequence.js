@@ -1,6 +1,5 @@
 import {tr} from './i18n.js';
-import {BELT_STEPS as previous,BELT_SOURCE,BELT_REFERENCE_2} from './belt-geometry.js';
-export {BELT_SOURCE,BELT_REFERENCE_2};
+import {BELT_STEPS as previous} from './belt-geometry.js';
 export const BELT_INTERVALS=[
  {from:0,to:2,holds:[]},
  {from:2,to:5,holds:[3.65]},

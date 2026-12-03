@@ -15,7 +15,6 @@ export function demoMarkup(t){return `
  <div class="bm-demo-timeline"><label for="bm-demo-seek">${t('동작 살펴보기','Explore the motion')}</label><input id="bm-demo-seek" type="range" min="0" max="1000" value="0" step="1" /></div>
  <div class="bm-demo-poses" role="group" aria-label="${t('시연 자세 선택','Choose a demonstration pose')}"><button data-bm-pose="0">${t('준비','Ready')}</button><button data-bm-pose="300">${t('팔 굽히기','Bend elbows')}</button><button data-bm-pose="540">${t('밀어 올리기','Push up')}</button><button data-bm-pose="850">${t('돌아오기','Return')}</button></div>
  <p id="bm-demo-note">${t('도전할 때는 먼저 가슴을 낮춘 자세를 잠깐 유지해 집계를 시작합니다.','To begin counting in the challenge, first hold the low position briefly.')}</p>
- <p class="bm-demo-credit"><a href="https://www.youtube.com/watch?v=GG8J-0QsDeA" target="_blank" rel="noopener noreferrer">${t('동작 참고 · 유도 윤현지 — 배밀기 올바른 자세','Motion reference · Judo Yoon Hyun-ji — Hindu push-up form')}</a></p>
  </section>`;}
 export function mountDemo(t){
  const canvas=document.getElementById('bm-demo-canvas'),play=document.getElementById('bm-demo-play'),seek=document.getElementById('bm-demo-seek'),phases=labels(t);
