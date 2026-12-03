@@ -7,13 +7,22 @@ import {HandIdentityTracker,palmFacing} from './live-hands.js';
 import {drawLiveGlove} from './live-glove.js';
 import {HAND_BONES} from './pose.js';
 import {tr} from './i18n.js';
-import {groundPartner,groundHandTargets,groundPracticeCamera,groundScreenHand,groundScreenPoint,groundHandMatch,GROUND_HAND_HOLD} from './ground-hand-practice.js';
+import {groundPartner,groundHandTargets,groundPracticeCamera,groundScreenHand,groundScreenPoint,groundHandMatch,kesaForearms,groundScreenArms,groundArmMatch,GROUND_HAND_HOLD} from './ground-hand-practice.js';
 
-const names=[t('왼손','Left hand'),t('오른손','Right hand')];
-const waiting=t('양손과 팔이 카메라에 보이도록 해 주세요.','Show both hands and forearms to the camera.');
-const guide=t('금색 표시에 양손의 위치를 맞추세요.','Match both hands to the gold markers.');
 function text(el,value){if(el.textContent!==value)el.textContent=value;}
-function marker(ctx,p,r,name,matched){
+function armLine(ctx,points,color,width){
+ ctx.save();
+ ctx.strokeStyle=color;
+ ctx.lineWidth=width;
+ ctx.lineCap='round';
+ ctx.lineJoin='round';
+ ctx.beginPath();
+ ctx.moveTo(points[0].x,points[0].y);
+ for(const p of points.slice(1))ctx.lineTo(p.x,p.y);
+ ctx.stroke();
+ ctx.restore();
+}
+function marker(ctx,p,r,name,matched,labelBelow=false){
  const color=matched?'#b7edca':'#f3c86d';
  ctx.beginPath();
  ctx.arc(p.x,p.y,r,0,Math.PI*2);
@@ -27,20 +36,33 @@ function marker(ctx,p,r,name,matched){
  ctx.textAlign='center';
  ctx.textBaseline='middle';
  ctx.font='bold 11px sans-serif';
+ const labelX=labelBelow?p.x:p.x+r+8,labelY=labelBelow?p.y+r+9:p.y;
  ctx.strokeStyle='#182932';
- ctx.strokeText(name,p.x+r+8,p.y);
+ ctx.strokeText(name,labelX,labelY);
  ctx.fillStyle=color;
- ctx.fillText(name,p.x+r+8,p.y);
+ ctx.fillText(name,labelX,labelY);
 }
 
 export function openGroundLesson(lesson){
  const root=document.getElementById('throw-screen');
  const partner=groundPartner(lesson.id),sites=groundHandTargets(lesson.id,partner.uke);
+ const forearms=lesson.id==='kesa-gatame'?kesaForearms(partner.uke):null;
+ const names=forearms?[t('왼팔','Left arm'),t('오른팔','Right arm')]:[t('왼손','Left hand'),t('오른손','Right hand')];
+ const instructions=forearms?[
+  t('상대 오른쪽 위팔 소매를 잡으세요.','Hold the opponent’s right upper sleeve.'),
+  t('상대 왼쪽 겨드랑이로 팔을 넣어 몸을 감으세요.','Reach through the opponent’s left armpit and wrap around their torso.'),
+ ]:sites.map(s=>t(s.ko,s.en));
+ const waiting=forearms?t('양쪽 팔꿈치와 손목을 카메라에 보여 주세요.','Show both elbows and wrists to the camera.'):
+  t('양손과 팔이 카메라에 보이도록 해 주세요.','Show both hands and forearms to the camera.');
+ const guide=forearms?t('금색 경로에 전완을 맞추세요.','Line up your forearms with the gold guides.'):
+  t('금색 표시에 양손의 위치를 맞추세요.','Match both hands to the gold markers.');
+ const holdLabel=forearms?t('자세 유지','Hold the position'):t('손 위치 유지','Hold hand positions');
+ const guideMode=forearms?t('팔 위치 가이드','Arm placement guide'):tr('손 위치 가이드');
  const identity=new HandIdentityTracker();
  const restart=tr('현재 동작 다시 시작');
  root.innerHTML=`
  <header class="heading"><div><div class="eyebrow">${lesson.roman}</div><h1>${lesson.name}</h1><p>${guide}</p></div>
-  <div class="session-label"><strong>${t('양손 위치 맞추기','Match both hands')}</strong><span>${t('지정 위치 · 1.2초 유지','Target positions · Hold for 1.2 s')}</span></div>
+  <div class="session-label"><strong>${forearms?t('양팔 위치 맞추기','Match both arms'):t('양손 위치 맞추기','Match both hands')}</strong><span>${t('지정 위치 · 1.2초 유지','Target positions · Hold for 1.2 s')}</span></div>
  </header>
  <div class="workspace ground-workspace">
   <section class="studio" aria-label="${tr('실시간 연습 화면')}">
@@ -51,10 +73,10 @@ export function openGroundLesson(lesson){
     <canvas id="ground-hands" class="practice-overlay" aria-hidden="true"></canvas>
     <div class="stage-top"><span class="live-pill" id="ground-mode"></span></div>
     <div class="countdown" id="ground-countdown" hidden></div>
-    <div class="stage-bottom"><div class="legend"><span><i class="target-dot"></i>${t('금색 목표 위치','Gold target')}</span><span><i class="user-dot"></i>${tr('파란색 내 손')}</span></div></div>
+    <div class="stage-bottom"><div class="legend"><span><i class="target-dot"></i>${forearms?t('금색 팔 경로','Gold arm guide'):t('금색 목표 위치','Gold target')}</span><span><i class="user-dot"></i>${forearms?t('파란색 내 팔','Blue tracked arms'):tr('파란색 내 손')}</span></div></div>
    </div>
-   <div id="ground-result" class="live-score" data-level="waiting"><span>${t('맞춘 손','Matched hands')}</span><strong id="ground-score">—</strong><span id="ground-meter"></span><p id="ground-feedback"></p></div>
-   <div id="ground-welcome" class="welcome"><p>${t('손 위치 가이드를 확인한 뒤 시작하세요.','Check the hand placement guide before starting.')}</p><button id="ground-start" class="primary">${tr('카메라 켜고 연습')} <span>↗</span></button></div>
+   <div id="ground-result" class="live-score" data-level="waiting"><span>${forearms?t('맞춘 팔','Matched arms'):t('맞춘 손','Matched hands')}</span><strong id="ground-score">—</strong><span id="ground-meter"></span><p id="ground-feedback"></p></div>
+   <div id="ground-welcome" class="welcome">${forearms?'':`<p>${t('손 위치 가이드를 확인한 뒤 시작하세요.','Check the hand placement guide before starting.')}</p>`}<button id="ground-start" class="primary">${tr('카메라 켜고 연습')} <span>↗</span></button></div>
    <div class="transport"><div>
     <button id="ground-practice" class="primary small"></button>
     <button id="ground-reset" class="icon-button" title="${restart}" aria-label="${restart}" disabled>↺</button><span class="practice-timer" id="ground-timer">00:00</span>
@@ -71,9 +93,9 @@ export function openGroundLesson(lesson){
   <aside class="panel">
    <section class="target-panel" id="ground-target-panel">
     <div class="section-title"><h2>${tr('지금 따라 할 동작')}</h2></div>
-    <ol id="ground-targets" class="practice-steps">${sites.map((s,i)=>`<li><strong>${names[i]}</strong> · ${t(s.ko,s.en)}</li>`).join('')}</ol>
-    <div class="hold-row"><span>${t('손 위치 유지','Hold hand positions')}</span><strong id="ground-hold-text"></strong></div>
-    <progress id="ground-hold" class="progress practice-progress" max="1" value="0" aria-label="${t('손 위치 유지','Hold hand positions')}"></progress>
+    <ol id="ground-targets" class="practice-steps">${instructions.map((instruction,i)=>`<li><strong>${names[i]}</strong> · ${instruction}</li>`).join('')}</ol>
+    <div class="hold-row"><span>${holdLabel}</span><strong id="ground-hold-text"></strong></div>
+    <progress id="ground-hold" class="progress practice-progress" max="1" value="0" aria-label="${holdLabel}"></progress>
    </section>
   </aside>
  </div>`;
@@ -120,7 +142,7 @@ export function openGroundLesson(lesson){
   status(tr('카메라가 연결되었습니다. 자세 추적 모델을 준비하고 있습니다.'));
   const trackingError=()=>trackingFailed(t('손 추적을 시작하지 못했습니다. 다시 연결해 주세요.','Hand tracking failed. Reconnect tracking.'));
   try{
-   const worker=createPracticeTracker();tracker=worker;
+   const worker=createPracticeTracker({trackHands:!forearms});tracker=worker;
    const current=()=>tracker===worker;
    worker.onerror=()=>{if(current())trackingError();};
    worker.onmessage=({data})=>{
@@ -130,7 +152,7 @@ export function openGroundLesson(lesson){
     if(data.type==='result'){
      clearTimeout(frameTimer);busy=false;received=performance.now();
      const hands=data.hands??[];
-     observed={hands,identified:identity.update(hands,data.points,received)};
+     observed=forearms?{points:data.points}:{hands,identified:identity.update(hands,data.points,received)};
     }
    };
    initTimer=setTimeout(()=>{if(current())trackingError();},90000);
@@ -178,7 +200,7 @@ export function openGroundLesson(lesson){
   $('ground-status-dot').classList.toggle('active',!!stream);
   text($('ground-camera-state'),ready?tr('카메라 연결됨'):pending?tr('자세 추적 준비 중'):stream?
    tr('카메라 켜짐 · 자세 추적 중단'):tr('카메라 대기 중'));
-  text($('ground-mode'),ready?t('실시간 연습','Live practice'):tr('손 위치 가이드'));
+  text($('ground-mode'),ready?t('실시간 연습','Live practice'):guideMode);
   controls.disabled=pending||!!stream&&!ready;
   text(controls,running?t('일시 정지 Ⅱ','Pause Ⅱ'):t('내 동작 연습 ▶','Practice my movement ▶'));
   count.hidden=countdown<=0;
@@ -195,19 +217,42 @@ export function openGroundLesson(lesson){
   const mirrored=mirror.checked;
   const raw=fresh?.hands??[],hands=raw.map(hand=>groundScreenHand(hand,w,h,mirrored));
   const radius=Math.max(9,Math.min(22,h*.045));
-  const targets=sites.map(site=>groundScreenPoint(site.point,camera,w,h));
-  const matched=groundHandMatch((fresh?.identified??[]).map(hand=>groundScreenHand(hand,w,h,mirrored)),targets,radius*1.4);
-  const matches=matched.filter(hand=>hand.matched).length;
+  const project=point=>groundScreenPoint(point,camera,w,h);
+  const targets=sites.map(site=>project(site.point));
+  const armGuides=forearms?.map(({elbow,wrist,through})=>({elbow:project(elbow),wrist:project(wrist),through:through?project(through):null}));
+  const arms=armGuides?groundScreenArms(fresh?.points,w,h,mirrored):[];
+  const matched=armGuides?groundArmMatch(arms,armGuides,h/camera.extent*.115):
+   groundHandMatch((fresh?.identified??[]).map(hand=>groundScreenHand(hand,w,h,mirrored)),targets,radius*1.4);
+  const matches=matched.filter(item=>item.matched).length;
+  const visible=(armGuides?arms:hands).filter(Boolean).length;
   if(running&&!countdown&&!done)hold=matches===2?Math.min(1,hold+dt/GROUND_HAND_HOLD):0;
   done ||= hold>=1;
-  const missing=matched.findIndex(hand=>!hand.matched);
-  const feedback=!ready?'':done?t('손 위치 맞추기 완료','Hand placement complete'):
+  const missing=matched.findIndex(item=>!item.matched);
+  const feedback=!ready?'':done?(armGuides?t('팔 위치 맞추기 완료','Arm placement complete'):t('손 위치 맞추기 완료','Hand placement complete')):
    !running?t('연습 일시 정지','Practice paused'):countdown?t('잠시 후 시작합니다','Starting shortly'):
-   !raw.length?waiting:missing<0?t('그 위치를 잠깐 유지하세요.','Hold the positions briefly.'):
-   matched[missing].center?`${names[missing]} · ${t(sites[missing].ko,sites[missing].en)}`:waiting;
+   !visible?waiting:missing<0?t('그 위치를 잠깐 유지하세요.','Hold the positions briefly.'):
+   matched[missing].center?`${names[missing]} · ${instructions[missing]}`:waiting;
   if(w!==renderedWidth||h!==renderedHeight||ratio!==renderedRatio){
    renderer.draw(partner,camera);
    renderedWidth=w;renderedHeight=h;renderedRatio=ratio;
+  }
+  if(armGuides){
+   armGuides.forEach(({elbow,wrist},i)=>{
+    armLine(ctx,[elbow,wrist],matched[i].matched?'#b7edca':'#f3c86d',4);
+   });
+   for(const arm of arms){
+    if(!arm)continue;
+    const {shoulder,elbow,wrist}=arm;
+    armLine(ctx,shoulder?[shoulder,elbow,wrist]:[elbow,wrist],'#80baff',6);
+    if($('ground-skeleton').checked){
+     ctx.fillStyle='#e0efff';
+     for(const p of [shoulder,elbow,wrist].filter(Boolean)){
+      ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();
+     }
+    }
+   }
+   overlay.dataset.armGuides=JSON.stringify(armGuides);
+   overlay.dataset.liveArms=String(visible);
   }
   for(const [i,hand] of hands.entries()){
    if(!hand)continue;
@@ -219,18 +264,17 @@ export function openGroundLesson(lesson){
     ctx.strokeStyle='#b6d9fb';ctx.lineWidth=1;ctx.stroke();
    }
   }
-  targets.forEach((p,i)=>marker(ctx,p,radius,i?'R':'L',matched[i].matched));
+  targets.forEach((p,i)=>marker(ctx,p,armGuides?radius*.63:radius,i?'R':'L',matched[i].matched,!!armGuides));
   targetItems.forEach((item,i)=>item.classList.toggle('complete',matched[i].matched));
   text($('ground-feedback'),feedback);
   text($('ground-score'),ready?`${matches}/2`:'—');
-  const visible=hands.filter(Boolean).length;
-  text(meter,ready?t(`${visible}개 손 인식`,`${visible} hands detected`):'');
+  text(meter,!ready?'':armGuides?t(`${visible}개 팔 인식`,`${visible} arms detected`):t(`${visible}개 손 인식`,`${visible} hands detected`));
   score.dataset.level=!ready?'waiting':matches===2?'good':matches===1?'near':'adjust';
   const seconds=(hold*GROUND_HAND_HOLD).toFixed(1);
   text($('ground-hold-text'),t(`${seconds} / ${GROUND_HAND_HOLD}초`,`${seconds} / ${GROUND_HAND_HOLD} s`));
   progress.value=hold;
   overlay.dataset.targets=JSON.stringify(targets);
-  overlay.dataset.liveHands=String(visible);
+  overlay.dataset.liveHands=String(hands.filter(Boolean).length);
   overlay.dataset.matched=String(matches);
  }
  function tick(now){

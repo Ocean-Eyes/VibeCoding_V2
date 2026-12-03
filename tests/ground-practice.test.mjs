@@ -5,7 +5,7 @@ import {groundFixture} from './ground-fixture.mjs';
 import {bodyShapes,bodyOverlap} from '../src/throw-body.js';
 import {groundContactShapes} from '../src/throw-render.js';
 import {GROUND_CONTACT_RATE} from '../src/ground-contact-data.js';
-import {groundHandMatch,groundHandTargets,groundPartner,groundPracticeCamera,groundScreenHand,groundScreenPoint} from '../src/ground-hand-practice.js';
+import {groundHandMatch,groundHandTargets,groundPartner,groundPracticeCamera,groundScreenHand,groundScreenPoint,kesaForearms,groundScreenArms,groundArmMatch} from '../src/ground-hand-practice.js';
 import {dot,sub} from '../src/throw-motion.js';
 
 test('ude keeps both reference arms and the blue right arm inside all three views',()=>{
@@ -168,6 +168,43 @@ test('each pin projects distinct hand targets and requires the matching observed
   assert.deepEqual(matched([hands[1],hands[0]]),[false,false],id);
   assert.deepEqual(matched([null,hands[1]]),[false,true],id);
   assert.deepEqual(matched([]),[false,false],id);
+ }
+});
+
+test('Kesa scores the sleeve and the armpit crossing from anatomical forearms in either mirror mode',()=>{
+ const id='kesa-gatame',{uke}=groundPartner(id);
+ for(const [width,height] of [[640,360],[350,466]]){
+  const camera=groundPracticeCamera(id,uke,width/height);
+  const project=point=>groundScreenPoint(point,camera,width,height);
+  const guides=kesaForearms(uke).map(({elbow,wrist,through})=>({
+   elbow:project(elbow),wrist:project(wrist),through:through?project(through):null,
+  }));
+  const [left,right]=guides;
+  assert.ok(left.elbow.x<left.wrist.x&&right.elbow.x<right.through.x&&right.through.x<right.wrist.x);
+  for(const mirrored of [true,false]){
+   const toCamera=({x,y})=>({x:mirrored?1-x/width:x/width,y:y/height,visibility:1});
+   const pose=Array(33).fill(null);
+   const testPose=points=>groundArmMatch(groundScreenArms(points,width,height,mirrored),
+    guides,height/camera.extent*.115).map(item=>item.matched);
+   pose[15]=toCamera(left.wrist);
+   pose[16]=toCamera(right.wrist);
+   assert.deepEqual(testPose(pose),[false,false],'wrist position by itself cannot pass');
+   pose[13]=toCamera(left.elbow);
+   pose[14]=toCamera(right.elbow);
+   assert.deepEqual(testPose(pose),[true,true]);
+   const shallow=pose.slice();
+   shallow[16]=toCamera({x:right.through.x-2,y:right.through.y});
+   assert.deepEqual(testPose(shallow),[true,false],'right wrist has to reach through the armpit');
+   const backwards=pose.slice();
+   backwards[14]=toCamera({x:right.wrist.x+8,y:right.wrist.y});
+   assert.deepEqual(testPose(backwards),[true,false],'right wrist at the mark with an outside elbow cannot pass');
+   const occluded=pose.slice();
+   occluded[14]={...occluded[14],visibility:.2};
+   assert.deepEqual(testPose(occluded),[true,false]);
+   const swapped=pose.slice();
+   [swapped[13],swapped[14],swapped[15],swapped[16]]=[pose[14],pose[13],pose[16],pose[15]];
+   assert.deepEqual(testPose(swapped),[false,false]);
+  }
  }
 });
 

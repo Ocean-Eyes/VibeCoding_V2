@@ -1,5 +1,5 @@
 // Prefer a Worker, with the same models on DOM canvases if worker graphics fail.
-export function createVisionTracker({workerURL,createModel,detect}){
+export function createVisionTracker({workerURL,createModel,detect,workerInit={type:'init'}}){
  let worker,model,stopped=false,fallback=false,ready=false;
  const emit=data=>{if(!stopped)tracker.onmessage?.({data});};
  const error=(reason,code='tracking')=>emit({type:'error',code,detail:reason?.message||String(reason)});
@@ -26,7 +26,7 @@ export function createVisionTracker({workerURL,createModel,detect}){
       emit(data);
      };
      worker.onerror=event=>{event.preventDefault?.();if(stopped||fallback)return;if(!ready){void useCanvas();return;}tracker.onerror?.(event);};
-     worker.postMessage(data);
+     worker.postMessage(workerInit);
     }catch{void useCanvas();}
    }else if(data.type==='frame'){
     if(worker){worker.postMessage(data,transfer);return;}

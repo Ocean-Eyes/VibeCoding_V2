@@ -95,3 +95,46 @@ export function groundHandMatch(hands,targets,radius){
   return {center,matched:!!center&&Math.hypot(center.x-target.x,center.y-target.y)<=radius};
  });
 }
+
+export function kesaForearms(uke){
+ const leftSleeve=rightUpperSleeve(uke),[armpit]=leftArmpit(uke);
+ return [
+  {elbow:uke.at(.50,.22),wrist:leftSleeve},
+  {elbow:uke.at(.10,.34),wrist:uke.at(-.34,.41),through:armpit},
+ ];
+}
+
+export function groundScreenArms(points,width,height,mirrored){
+ const project=index=>{
+  const p=points?.[index];
+  if(!p||(p.visibility??1)<.55||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1||p.y<0||p.y>1)return null;
+  return {x:(mirrored?1-p.x:p.x)*width,y:p.y*height};
+ };
+ return [0,1].map(i=>{
+  const elbow=project(13+i),wrist=project(15+i);
+  return elbow&&wrist?{shoulder:project(11+i),elbow,wrist}:null;
+ });
+}
+
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+export function groundArmMatch(arms,guides,radius){
+ return guides.map((guide,i)=>{
+  const arm=arms[i],center=arm?.wrist??null;
+  if(!arm)return {center,matched:false};
+  const {elbow,wrist}=arm;
+  const dx=guide.wrist.x-guide.elbow.x,dy=guide.wrist.y-guide.elbow.y;
+  const length=Math.hypot(dx,dy);
+  const along=(a,b)=>((a.x-b.x)*dx+(a.y-b.y)*dy)/length;
+  const reach=along(wrist,elbow);
+  let matched=reach>=length*.55&&reach>=distance(wrist,elbow)*.72&&
+   distance(elbow,guide.elbow)<=radius*1.6&&distance(wrist,guide.wrist)<=radius;
+  if(matched&&guide.through){
+   // The forearm must span the armpit in the guide view.
+   const progress=along(guide.through,elbow)/reach;
+   const crossing={x:elbow.x+(wrist.x-elbow.x)*progress,y:elbow.y+(wrist.y-elbow.y)*progress};
+   matched=progress>=0&&progress<=1&&distance(crossing,guide.through)<=radius*.7;
+  }
+  return {center,matched};
+ });
+}

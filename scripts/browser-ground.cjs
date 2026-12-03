@@ -6,7 +6,7 @@ const base=process.env.SITE_URL||'http://127.0.0.1:5173/dist';
 const holds='/katame-waza/osaekomi-waza';
 const ids=['kesa-gatame','kuzure-kesa-gatame','yoko-shiho-gatame','tate-shiho-gatame'];
 const removed='#ground-play,#ground-guide,#ground-demo-controls,#ground-demo-panel,[data-ground-view]';
-const out='.test-output/holds-static';
+const out='.test-output/ground-arm-practice';
 
 async function feed(page,targets,swap=false){
  await page.evaluate(({targets,swap})=>{
@@ -37,6 +37,32 @@ function waitForHands(page,live,matched){
  },[live,matched]);
 }
 
+async function feedForearms(page,mode,mirrored){
+ await page.evaluate(({mode,mirrored})=>{
+  const area=document.querySelector('#ground-scene').getBoundingClientRect();
+  const [left,right]=JSON.parse(document.querySelector('#ground-hands').dataset.armGuides);
+  const point=({x,y})=>({x:mirrored?1-x/area.width:x/area.width,y:y/area.height,visibility:1});
+  const points=Array(33).fill(null);
+  const [a,b]=mode==='swapped'?[right,left]:[left,right];
+  if(mode!=='empty'){
+   points[11]=point({x:a.elbow.x-15,y:a.elbow.y+25});
+   points[12]=point({x:b.elbow.x-15,y:b.elbow.y+25});
+   points[13]=point(a.elbow);
+   points[14]=point(mode==='backwards'?{x:b.wrist.x+10,y:b.wrist.y}:b.elbow);
+   points[15]=point(a.wrist);
+   points[16]=point(mode==='shallow'?{x:b.through.x-2,y:b.through.y}:b.wrist);
+  }
+  window.groundFixture={points,hands:[]};
+ },{mode,mirrored});
+}
+
+function waitForArms(page,live,matched){
+ return page.waitForFunction(([live,matched])=>{
+  const {liveArms,matched:score}=document.querySelector('#ground-hands').dataset;
+  return Number(liveArms)===live&&Number(score)===matched;
+ },[live,matched]);
+}
+
 (async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true,args:[
   '--use-angle=swiftshader','--enable-unsafe-swiftshader',
@@ -53,6 +79,7 @@ function waitForHands(page,live,matched){
    const NativeWorker=window.Worker;
    window.Worker=class extends NativeWorker{
     postMessage(data,transfer){
+     if(data.type==='init')window.groundTrackHands=data.trackHands;
      if(data.type==='frame')data.fixture=window.groundFixture;
      super.postMessage(data,transfer);
     }
@@ -82,29 +109,49 @@ function waitForHands(page,live,matched){
     assert.equal(await page.locator('#ground-targets li').count(),2,id);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),id);
     await page.screenshot({path:`${out}/${id}-${width}.png`,fullPage:true});
-    if(width===390)continue;
+    const kesa=id==='kesa-gatame';
+    if(width===390&&!kesa)continue;
     const initial=await scene.evaluate(canvas=>canvas.toDataURL());
     const targets=await page.locator('#ground-hands').evaluate(element=>JSON.parse(element.dataset.targets));
+    const mirrored=width!==390;
+    await page.locator('#ground-mirror').setChecked(mirrored);
     await page.locator('#ground-start').click();
     await page.locator('#ground-countdown').waitFor();
-    await feed(page,targets,true);
-    await waitForHands(page,2,0);
-    await page.locator('#ground-countdown').waitFor({state:'hidden'});
-    assert.equal(await page.locator('#ground-hold').evaluate(element=>element.value),0,id);
-    await feed(page,[]);
-    await waitForHands(page,0,0);
-    await page.locator('#ground-reset').click();
-    await feed(page,targets);
-    await waitForHands(page,2,2);
+    assert.equal(await page.evaluate(()=>window.groundTrackHands),!kesa,id);
+    if(kesa){
+     await feed(page,targets);
+     await page.locator('#ground-countdown').waitFor({state:'hidden'});
+     await waitForArms(page,0,0);
+     assert.equal(await page.locator('#ground-hold').evaluate(element=>element.value),0);
+     for(const [mode,matched] of [['swapped',0],['backwards',1],['shallow',1],['valid',2],['empty',0]]){
+      await feedForearms(page,mode,mirrored);
+      await waitForArms(page,mode==='empty'?0:2,matched);
+     }
+     await page.waitForFunction(()=>document.querySelector('#ground-hold').value===0);
+     await feedForearms(page,'valid',mirrored);
+     await waitForArms(page,2,2);
+     await waitForHands(page,0,2);
+    }else{
+     await feed(page,targets,true);
+     await waitForHands(page,2,0);
+     await page.locator('#ground-countdown').waitFor({state:'hidden'});
+     assert.equal(await page.locator('#ground-hold').evaluate(element=>element.value),0,id);
+     await feed(page,[]);
+     await waitForHands(page,0,0);
+     await page.locator('#ground-reset').click();
+     await feed(page,targets);
+     await waitForHands(page,2,2);
+    }
     await page.waitForFunction(()=>document.querySelector('#ground-hold').value===1);
     assert.equal(await page.locator('#ground-score').innerText(),'2/2',id);
     const active=await scene.evaluate(canvas=>canvas.toDataURL());
     assert(active===initial,id+': the partner frame changed');
+    if(kesa)await page.screenshot({path:`${out}/${id}-live-${width}.png`,fullPage:true});
     await page.locator('#ground-stop').click();
     await waitForHands(page,0,0);
     assert(await page.locator('#ground-video').evaluate(element=>element.srcObject===null),id);
     assert.equal(await scene.getAttribute('data-time'),'0.0000',id);
-    console.log(id+': static partner, camera hold and stop');
+    console.log(`${id} (${width}): static partner, camera hold and stop`);
    }
   }
   assert.deepEqual(errors,[]);
