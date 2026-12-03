@@ -3,10 +3,11 @@ import {GroundProgress} from '../src/ground-practice.js';
 import {sampleGround,sampleGroundRest,groundDemoFrame} from '../src/ground-motion.js';
 import {groundFixture} from './ground-fixture.mjs';
 import {bodyShapes,bodyOverlap} from '../src/throw-body.js';
-import {groundContactShapes} from '../src/throw-render.js';
+import {groundContactShapes,practiceGuideShapes} from '../src/throw-render.js';
 import {GROUND_CONTACT_RATE} from '../src/ground-contact-data.js';
-import {groundHandMatch,groundHandTargets,groundPartner,groundPracticeCamera,groundScreenHand,groundScreenPoint,kesaForearms,groundScreenArms,groundArmMatch} from '../src/ground-hand-practice.js';
-import {dot,sub} from '../src/throw-motion.js';
+import {groundHandTargets,groundPartner,groundPracticeCamera,groundScreenPoint,kesaForearms,kesaUnderarmPose,kuzureForearms,yokoForearms,yokoEntryArm,yokoBeltPoint,tateForearms} from '../src/ground-hand-practice.js';
+import {add,dot,mul,sub} from '../src/throw-motion.js';
+import {bendGroundArm} from '../src/ground-arm-editor.js';
 
 test('ude keeps both reference arms and the blue right arm inside all three views',()=>{
  const aspects=[.9,1,1.55,16/9,2.2];
@@ -102,16 +103,6 @@ test('ude requires right grip, under-arm passage and then a distinct left grip',
  feed(3,30);assert.equal(game.done,true);
  game.reset();assert.equal(game.under,false);assert.equal(game.stage,0);
 });
-function practicedHand(x,y,{up=false,closed=true}={}){
- const point=(dx,dy)=>({x:x+dx,y:y+dy}),hand=[point(0,16)];
- for(let i=1;i<=4;i++)hand.push(point(up?-i*2:-i*5,up?-i*5:i));
- for(let finger=0;finger<4;finger++){
-  const dx=(finger-1.5)*5;
-  hand.push(point(dx,0),point(dx,-10),point(dx,closed?-12:-16),point(dx,closed?-5:-22));
- }
- return hand;
-}
-
 test('pin practice guides use the receiver’s anatomical sides and requested contact regions',()=>{
  const configs={
   'kesa-gatame':['right upper sleeve','left armpit'],
@@ -156,56 +147,107 @@ test('yoko practice rotates the receiver counterclockwise and keeps both targets
  }
 });
 
-test('each pin projects distinct hand targets and requires the matching observed side',()=>{
+test('each pin projects its contact markers and arm joints inside the guide',()=>{
  const width=640,height=360;
- for(const id of ['kesa-gatame','kuzure-kesa-gatame','yoko-shiho-gatame','tate-shiho-gatame']){
+ for(const [id,pose] of [['kesa-gatame',kesaForearms],['kuzure-kesa-gatame',kuzureForearms],['yoko-shiho-gatame',yokoForearms],['tate-shiho-gatame',tateForearms]]){
   const {uke}=groundPartner(id),camera=groundPracticeCamera(id,uke,width/height);
-  const points=groundHandTargets(id,uke).map(({point})=>groundScreenPoint(point,camera,width,height));
-  for(const {x,y} of points)assert.ok(x>0&&x<width&&y>0&&y<height,id);
-  const hands=points.map(({x,y})=>groundScreenHand(practicedHand(x,y).map(p=>({x:1-p.x/width,y:p.y/height})),width,height));
-  const matched=hands=>groundHandMatch(hands,points,22).map(m=>m.matched);
-  assert.deepEqual(matched(hands),[true,true],id);
-  assert.deepEqual(matched([hands[1],hands[0]]),[false,false],id);
-  assert.deepEqual(matched([null,hands[1]]),[false,true],id);
-  assert.deepEqual(matched([]),[false,false],id);
+  const locations=[...groundHandTargets(id,uke).map(({point})=>point),
+   ...pose(uke).flatMap(({shoulder,elbow,wrist})=>[shoulder,elbow,wrist])];
+  for(const point of locations){
+   const {x,y}=groundScreenPoint(point,camera,width,height);
+   assert.ok(x>0&&x<width&&y>0&&y<height,id);
+  }
  }
 });
 
-test('Kesa scores the sleeve and the armpit crossing from anatomical forearms in either mirror mode',()=>{
- const id='kesa-gatame',{uke}=groundPartner(id);
- for(const [width,height] of [[640,360],[350,466]]){
-  const camera=groundPracticeCamera(id,uke,width/height);
-  const project=point=>groundScreenPoint(point,camera,width,height);
-  const guides=kesaForearms(uke).map(({elbow,wrist,through})=>({
-   elbow:project(elbow),wrist:project(wrist),through:through?project(through):null,
-  }));
-  const [left,right]=guides;
-  assert.ok(left.elbow.x<left.wrist.x&&right.elbow.x<right.through.x&&right.through.x<right.wrist.x);
-  for(const mirrored of [true,false]){
-   const toCamera=({x,y})=>({x:mirrored?1-x/width:x/width,y:y/height,visibility:1});
-   const pose=Array(33).fill(null);
-   const testPose=points=>groundArmMatch(groundScreenArms(points,width,height,mirrored),
-    guides,height/camera.extent*.115).map(item=>item.matched);
-   pose[15]=toCamera(left.wrist);
-   pose[16]=toCamera(right.wrist);
-   assert.deepEqual(testPose(pose),[false,false],'wrist position by itself cannot pass');
-   pose[13]=toCamera(left.elbow);
-   pose[14]=toCamera(right.elbow);
-   assert.deepEqual(testPose(pose),[true,true]);
-   const shallow=pose.slice();
-   shallow[16]=toCamera({x:right.through.x-2,y:right.through.y});
-   assert.deepEqual(testPose(shallow),[true,false],'right wrist has to reach through the armpit');
-   const backwards=pose.slice();
-   backwards[14]=toCamera({x:right.wrist.x+8,y:right.wrist.y});
-   assert.deepEqual(testPose(backwards),[true,false],'right wrist at the mark with an outside elbow cannot pass');
-   const occluded=pose.slice();
-   occluded[14]={...occluded[14],visibility:.2};
-   assert.deepEqual(testPose(occluded),[true,false]);
-   const swapped=pose.slice();
-   [swapped[13],swapped[14],swapped[15],swapped[16]]=[pose[14],pose[13],pose[16],pose[15]];
-   assert.deepEqual(testPose(swapped),[false,false]);
-  }
+test('the Kesa bend control rotates each forearm around the elbow without changing its length',()=>{
+ const length=v=>Math.hypot(...v);
+ const {uke}=groundPartner('kesa-gatame');
+ for(const [index,arm] of kesaForearms(uke).entries()){
+  const upper=sub(arm.elbow,arm.shoulder),before=sub(arm.wrist,arm.elbow);
+  const angle=75*Math.PI/180;
+  const wrist=bendGroundArm(arm,angle,index===0),after=sub(wrist,arm.elbow);
+  assert.ok(Math.abs(length(before)-length(after))<1e-8);
+  assert.ok(Math.abs(dot(upper,after)/(length(upper)*length(after))-Math.cos(angle))<1e-8);
+  assert.ok(wrist[1]>=.03);
  }
+});
+
+test('the Kesa behind-back preset threads the right hand under the left side with no mesh overlap',()=>{
+ const id='kesa-gatame',{uke}=groundPartner(id),opponent=bodyShapes(uke),arm=kesaUnderarmPose(uke);
+ const shapes=practiceGuideShapes(arm,false);
+ for(const part of shapes){
+  assert.ok(part.bounds[1][0]>=-1e-6,part.id+' reaches below the mat');
+  for(const body of opponent)assert.equal(bodyOverlap(part,body,1e-6),null,part.id+' / '+body.id);
+ }
+ const point=groundHandTargets(id,uke)[1].point;
+ assert.ok(Math.hypot(arm.wrist[0]-point[0],arm.wrist[2]-point[2])<.01);
+ assert.ok(Math.abs(Math.hypot(...sub(arm.elbow,arm.wrist))-.31)<1e-8);
+ assert.ok(Math.abs(Math.hypot(...sub(arm.shoulder,arm.elbow))-.33)<1e-8);
+ const raised=Object.fromEntries(Object.entries(arm).map(([joint,[x,y,z]])=>[joint,[x,y+.14,z]]));
+ const torso=opponent.filter(body=>body.id.startsWith('torso.'));
+ const raisedHand=practiceGuideShapes(raised,false).filter(part=>part.id.includes('.hand.'));
+ assert.ok(raisedHand.some(part=>torso.some(body=>bodyOverlap(part,body,1e-6))),
+  'lifting the hand at the same screen position would intersect the back of the jacket');
+});
+
+test('the approved Kesa upper arm runs below the marked left armpit',()=>{
+ const id='kesa-gatame',{uke}=groundPartner(id),arms=kesaForearms(uke),opponent=bodyShapes(uke);
+ const [left,right]=arms,[,target]=groundHandTargets(id,uke);
+ const upper=sub(right.elbow,right.shoulder),toSite=sub(target.point,right.shoulder);
+ const fraction=(upper[0]*toSite[0]+upper[2]*toSite[2])/(upper[0]**2+upper[2]**2);
+ const crossing=add(right.shoulder,mul(upper,fraction));
+ assert.ok(fraction>0&&fraction<1);
+ assert.ok(Math.hypot(crossing[0]-target.point[0],crossing[2]-target.point[2])<.025);
+ assert.ok(crossing[1]<target.point[1]-.09);
+ for(const [i,arm] of [left,right].entries())for(const part of practiceGuideShapes(arm,i===0))
+  for(const body of opponent)assert.equal(bodyOverlap(part,body,1e-6),null,part.id+' / '+body.id);
+});
+
+test('Kuzure guides the right forearm behind the left neck and the left forearm under the upper sleeve',()=>{
+ const id='kuzure-kesa-gatame',{uke}=groundPartner(id);
+ const [left,right]=kuzureForearms(uke);
+ const width=640,height=360,camera=groundPracticeCamera(id,uke,width/height);
+ const project=point=>groundScreenPoint(point,camera,width,height);
+ const [sleeve,neck]=groundHandTargets(id,uke).map(({point})=>project(point));
+ assert.ok(sleeve.x<width/2&&neck.x>width/2);
+ assert.ok(project(left.elbow).x<sleeve.x&&project(left.wrist).x>sleeve.x-4);
+ assert.ok(project(right.elbow).x>neck.x&&project(right.wrist).x<neck.x);
+ const chest=uke.at(0,.38,.15);
+ assert.ok(Math.abs(right.shoulder[0]-chest[0])<.12&&right.shoulder[1]>chest[1]+.10,
+  'the right arm approaches the neck from above the chest');
+ const opponent=bodyShapes(uke);
+ for(const [index,arm] of [left,right].entries())for(const part of practiceGuideShapes(arm,index===0))
+  for(const body of opponent)assert.equal(bodyOverlap(part,body,1e-6),null,part.id+' / '+body.id);
+});
+
+test('Yoko keeps the right neck on the entry side and separates the thigh entry from the belt grip',()=>{
+ const id='yoko-shiho-gatame',{uke}=groundPartner(id),[left,right]=yokoForearms(uke),entry=yokoEntryArm(uke);
+ const width=640,height=360,camera=groundPracticeCamera(id,uke,width/height);
+ const project=point=>groundScreenPoint(point,camera,width,height);
+ const [neck,gap]=groundHandTargets(id,uke).map(({point})=>point);
+ assert.ok(project(uke.head).x<project(uke.pelvis).x);
+ assert.ok(project(neck).y>project(uke.neck).y&&project(left.wrist).y<project(uke.neck).y);
+ assert.ok(Math.hypot(entry.wrist[0]-gap[0],entry.wrist[2]-gap[2])<.06);
+ assert.ok(right.elbow[0]>uke.legs.left.end[0]+.05);
+ assert.ok(project(yokoBeltPoint(uke)).x<project(gap).x);
+ for(const [i,arm] of [left,right,entry].entries())for(const part of practiceGuideShapes(arm,i===0))
+  for(const body of bodyShapes(uke))assert.equal(bodyOverlap(part,body,1e-6),null,part.id+' / '+body.id);
+});
+
+test('Tate threads the left arm behind the neck and the hands meet on the receiver’s left',()=>{
+ const id='tate-shiho-gatame',{uke}=groundPartner(id),arms=tateForearms(uke);
+ const opponent=bodyShapes(uke),[left,right]=arms.map((arm,i)=>practiceGuideShapes(arm,i===0));
+ for(const part of [...left,...right])for(const body of opponent)
+  assert.equal(bodyOverlap(part,body,1e-6),null,part.id+' / '+body.id);
+ const [threaded]=arms;
+ const raised={...threaded,elbow:add(threaded.elbow,[0,.08,0]),wrist:add(threaded.wrist,[0,.08,0])};
+ const neck=opponent.find(part=>part.id==='neck');
+ assert.ok(practiceGuideShapes(raised,true).some(part=>part.id.includes('.forearm.')&&bodyOverlap(part,neck,1e-6)));
+ assert.ok(arms.every(arm=>arm.wrist[0]>uke.pelvis[0]),'the hands emerge on the left side of the receiver’s neck');
+ const hands=parts=>parts.filter(part=>part.id.includes('.hand.'));
+ assert.ok(hands(left).some(l=>hands(right).some(r=>bodyOverlap(l,r,-.0004))),'the two hands reach each other');
+ assert.ok(left.every(l=>right.every(r=>!bodyOverlap(l,r,1e-6))),'the hands and sleeves do not penetrate each other');
 });
 
 test('tracking loss and inactive practice cannot complete or preserve a grip',()=>{

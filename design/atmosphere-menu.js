@@ -21,7 +21,9 @@ function chooseLesson(i){
  selected=i;const items=lessons(),item=items[i];
  const start=document.querySelector('#start');
  start.disabled=liveMenu&&!destinations[item[1]];
- start.innerHTML=start.disabled?'준비 중':!liveMenu&&item[2]?'시연 보기 <span>→</span>':'수련하기 <span>→</span>';
+ const holdGuide=liveMenu&&course==='katame'&&group==='osaekomi';
+ const label=holdGuide?'자세 보기':!liveMenu&&item[2]?'시연 보기':'수련하기';
+ start.innerHTML=start.disabled?'준비 중':`${label} <span>→</span>`;
  document.querySelector('#lesson-title').textContent=item[0];document.querySelector('#lesson-roman').textContent=item[1];
  document.querySelector('#lesson-index').textContent=`${String(i+1).padStart(2,'0')} / ${String(items.length).padStart(2,'0')}`;
  document.querySelectorAll('[data-lesson]').forEach((b,j)=>{b.classList.toggle('selected',i===j);b.setAttribute('aria-current',String(i===j));});

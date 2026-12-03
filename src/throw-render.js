@@ -29,10 +29,11 @@ function ellipsoid(out,center,radii,basis,color){
 function ribbon(out,points,width,normal,color){
  for(let i=1;i<points.length;i++){const side=mul(unit(cross(sub(points[i],points[i-1]),normal)),width/2),a=sub(points[i-1],side),b=add(points[i-1],side),c=add(points[i],side),d=sub(points[i],side);triangle(out,a,b,c,color,[normal,normal,normal]);triangle(out,a,c,d,color,[normal,normal,normal]);tube(out,a,d,.003,.003,color.map(v=>v*.84),6);tube(out,b,c,.003,.003,color.map(v=>v*.84),6);}
 }
-function jacket(out,rig,color){
- const rows=JACKET_ROWS,rings=rows.map(([y,rx,rz])=>circle.map(([c,s])=>rig.at(rx*c,y,rz*s))),normals=rows.map(([,rx,rz])=>circle.map(([c,s])=>unit(add(mul(rig.right,c/rx),mul(rig.forward,s/rz)))));
+function jacket(out,rig,color,rows=JACKET_ROWS){
+ const rings=rows.map(([y,rx,rz])=>circle.map(([c,s])=>rig.at(rx*c,y,rz*s))),normals=rows.map(([,rx,rz])=>circle.map(([c,s])=>unit(add(mul(rig.right,c/rx),mul(rig.forward,s/rz)))));
  for(let i=1;i<rows.length;i++)for(let j=0;j<16;j++){const k=(j+1)%16;triangle(out,rings[i-1][j],rings[i][j],rings[i][k],color,[normals[i-1][j],normals[i][j],normals[i][k]]);triangle(out,rings[i-1][j],rings[i][k],rings[i-1][k],color,[normals[i-1][j],normals[i][k],normals[i-1][k]]);}
- for(let j=0;j<16;j++){const k=(j+1)%16;triangle(out,rig.at(0,.49),rings[3][j],rings[3][k],color);}
+ const crown=rig.at(0,rows.at(-1)[0]),top=rings.at(-1);
+ for(let j=0;j<16;j++)triangle(out,crown,top[j],top[(j+1)%16],color);
  // Lapels follow the same rigid torso frame rather than floating in screen space.
  for(const path of [[[-.10,.55,.09],[-.10,.40,.153],[.02,.22,.153],[.12,.08,.148]],[[.10,.55,.09],[.08,.40,.157],[-.02,.22,.16],[-.12,.08,.15]]])ribbon(out,path.map(p=>rig.at(...p)),.052,rig.forward,color.map(v=>Math.min(1,v+.075)));
  // Connected overlap, hem and seams make the judogi readable as clothing.
@@ -154,11 +155,86 @@ function drawMat(out){
  triangle(out,[-2.8,-.006,-2.8],[2.8,-.006,-2.8],[2.8,-.006,2.8],mat);triangle(out,[-2.8,-.006,-2.8],[2.8,-.006,2.8],[-2.8,-.006,2.8],mat);
  for(let x=-2.5;x<=2.5;x+=.5){tube(out,[x,-.002,-2.5],[x,-.002,2.5],.002,.002,[.36,.43,.40],4);tube(out,[-2.5,-.002,x],[2.5,-.002,x],.002,.002,[.36,.43,.40],4);}
 }
-function scene(pose,solo,performerColor=WHITE,shapes=null,only=null){
+const practiceCloth=[.91,.86,.76];
+const crossBodyJacket=[...JACKET_ROWS.slice(0,-1),[.42,.235,.145],[.49,.231,.126],[.543,.207,.098],[.575,.153,.065],[.595,.072,.043]];
+const mountedJacket=[...JACKET_ROWS,[.54,.161,.095],[.574,.085,.063]];
+function practiceGuideArm(out,{shoulder,elbow,wrist,curl,palmLift=0,palmTurn=0},left){
+ curl??=left;
+ const side=left?'guide.left':'guide.right';
+ out.part=side+'.upper';
+ const skin=[.96,.81,.63];
+ const along=unit(sub(wrist,elbow)),cuff=add(elbow,mul(sub(wrist,elbow),.87));
+ const across=unit(cross(along,Math.abs(along[1])>.95?[0,0,1]:[0,1,0]));
+ const armNormal=unit(cross(across,along));
+ const lifted=add(mul(along,Math.cos(palmLift)),mul(armNormal,Math.sin(palmLift)));
+ const palm=add(mul(lifted,Math.cos(palmTurn)),mul(across,Math.sin(palmTurn)));
+ const handAcross=unit(sub(across,mul(palm,dot(across,palm))));
+ const normal=unit(cross(handAcross,palm)),basis=[handAcross,palm,normal];
+ const at=(x,y,z=0)=>add(wrist,add(mul(handAcross,x*(left?-1:1)),add(mul(palm,y),mul(normal,z))));
+ tube(out,shoulder,elbow,.060,.048,practiceCloth);
+ ellipsoid(out,shoulder,[.061,.053,.057],basis,practiceCloth);
+ ellipsoid(out,elbow,[.048,.047,.046],basis,practiceCloth);
+ out.part=side+'.forearm';
+ tube(out,elbow,cuff,.051,.031,practiceCloth);
+ tube(out,cuff,wrist,.031,.023,skin);
+ out.part=side+'.hand';
+ ellipsoid(out,at(0,.046),[.035,.049,.019],basis,skin);
+ for(const [x,length] of [[.026,.060],[.008,.070],[-.010,.063],[-.027,.049]]){
+  const base=at(x,.080),knuckle=at(x,.080+length*.46,curl?-.012:0);
+  const tip=curl?at(x,.080+length*.23,-.036):at(x*1.12,.080+length,-.005);
+  tube(out,base,knuckle,.009,.008,skin,8);tube(out,knuckle,tip,.008,.007,skin,8);
+  ellipsoid(out,tip,[.007,.008,.007],basis,skin);
+ }
+ const thumb=curl?[at(.033,.035),at(.051,.063,-.012),at(.026,.090,-.024)]:
+  [at(.028,.030),at(.044,.058),at(.043,.082,-.009)];
+ tube(out,thumb[0],thumb[1],.012,.010,skin,8);tube(out,thumb[1],thumb[2],.010,.008,skin,8);
+ ellipsoid(out,thumb[2],[.008,.009,.008],basis,skin);
+}
+
+function practiceGuideBack(out,arms,pose){
+ const abdomen=pose.uke.at(0,.18,.149);
+ if(pose.id==='yoko-shiho-gatame'){
+  const right=[0,0,1],up=[1,0,0],forward=[0,-1,0];
+  const back=[abdomen[0]+.05,abdomen[1]+.15*.55,abdomen[2]];
+  const at=(x,y,z=0)=>add(back,add(mul(right,x*1.12),add(mul(up,(y-.49)*.84),mul(forward,z*.55))));
+  jacket(out,{right,up,forward,at},practiceCloth,crossBodyJacket);
+  return;
+ }
+ const [left,rightArm]=arms,shoulders=mul(add(left.shoulder,rightArm.shoulder),.5);
+ const shoulderLine=sub(rightArm.shoulder,left.shoulder),width=Math.hypot(...shoulderLine);
+ const right=unit(shoulderLine),axis=[0,0,-1];
+ const up=unit(sub(axis,mul(right,dot(axis,right))));
+ if(Math.hypot(...up)<.01||width<.05)return;
+ const forward=unit(cross(up,right));
+ const lift=Math.max(0,abdomen[1]+.112-shoulders[1]);
+ const torsoRecess=Math.min(.204,Math.max(0,-.326-shoulders[2]));
+ function at(x,y,z=0){
+  const distanceFromShoulders=(y-.49)*.83;
+  const upper=1-Math.min(1,Math.max(0,(.49-y)/.31));
+  // Keep the shoulder sockets attached while leaving the clasp visible at the neckline.
+  const center=1-upper*Math.min(1,(x/.22)**2);
+  const armhole=x>0?.23*Math.max(0,1-Math.abs(y-.34)/.15):0;
+  return add(shoulders,add(mul(right,x*width/.44*(1-armhole)),add(mul(up,distanceFromShoulders),add(mul(forward,z*.59),[0,lift*center,torsoRecess*center]))));
+ }
+ jacket(out,{right,up,forward,at},practiceCloth,mountedJacket);
+}
+
+export function practiceGuideShapes(arm,left){
+ const out=[];
+ out.shapes=[];
+ practiceGuideArm(out,arm,left);
+ return out.shapes;
+}
+
+function scene(pose,solo,performerColor=WHITE,shapes=null,only=null,practiceArms=null){
  const out=[];out.shapes=shapes;out.only=only;drawMat(out);
  if(pose.ground){
   person(out,pose.uke,BLUE,false,pose.ukeGrips,'uke');
-  if(pose.resting)return new Float32Array(out);
+  if(pose.resting){
+   if(practiceArms&&(pose.id==='yoko-shiho-gatame'||pose.id==='tate-shiho-gatame'))practiceGuideBack(out,practiceArms,pose);
+   practiceArms?.forEach((arm,i)=>practiceGuideArm(out,arm,i===0));
+   return new Float32Array(out);
+  }
   if(pose.armsOnly){
    for(const [side,arm]of Object.entries(pose.tori.arms)){
     const color=side==='right'?GOLD:[.80,.43,.33];
@@ -206,14 +282,17 @@ export function createThrowRenderer(canvas){
  locations.forEach((loc,i)=>gl.vertexAttribPointer(loc,3,gl.FLOAT,false,36,i*12));
  const uniforms=Object.fromEntries(['cameraRight','cameraUp','cameraDepth','scale','center'].map(n=>[n,gl.getUniformLocation(program,n)]));
  gl.enable(gl.DEPTH_TEST);gl.clearColor(.105,.15,.175,1);
- let current=null,data=null;
+ let current=null,currentArms=null,data=null;
  return {
-  draw(pose,{yaw=1.05,pitch=.22,solo=false,gold=false,center=[0,.84,0],extent:customExtent=null}={}){
+  draw(pose,{yaw=1.05,pitch=.22,solo=false,gold=false,center=[0,.84,0],extent:customExtent=null}={},practiceArms=null){
    const {width,height}=canvas.getBoundingClientRect();
    const ratio=Math.min(window.devicePixelRatio||1,1.5),w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);}
    const key=pose.id+':'+pose.time+':'+solo+':'+gold+':'+!!pose.resting;
-   if(current!==key){data=scene(pose,solo,gold?GOLD:WHITE);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);current=key;}
+   if(current!==key||currentArms!==practiceArms){
+    data=scene(pose,solo,gold?GOLD:WHITE,null,null,practiceArms);
+    gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);current=key;currentArms=practiceArms;
+   }
    const depth=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)],right=[Math.cos(yaw),0,-Math.sin(yaw)],up=cross(depth,right);
    gl.uniform3fv(uniforms.center,center);gl.uniform3fv(uniforms.cameraRight,right);gl.uniform3fv(uniforms.cameraUp,up);gl.uniform3fv(uniforms.cameraDepth,depth);
    const extent=customExtent??Math.max(2.75,3.7*h/w);gl.uniform2f(uniforms.scale,2/(extent*w/h),2/extent);
