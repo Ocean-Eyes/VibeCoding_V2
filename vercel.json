@@ -6,10 +6,6 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/katame-waza/kansetsu-waza/juji-gatame",
-      "destination": "/practice.html"
-    },
-    {
       "source": "/katame-waza/osaekomi-waza/kesa-gatame",
       "destination": "/practice.html"
     },
@@ -47,10 +43,6 @@
     },
     {
       "source": "/katame-waza/shime-waza",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/katame-waza/kansetsu-waza",
       "destination": "/index.html"
     },
     {

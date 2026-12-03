@@ -1,121 +1,268 @@
 import {throwText as t} from './throw-lessons.js';
 import {createThrowRenderer} from './throw-render.js';
-import {sampleGround,sampleGroundRest,groundDemoFrame} from './ground-motion.js';
-import {positionCamera,POSITION_DURATION,sampleGroundPosition} from './ground-position-motion.js';
-import {GroundProgress} from './ground-practice.js';
 import {createPracticeTracker} from './practice-tracking.js';
 import {createCameraPlayback} from './camera-playback.js';
 import {connectPhoneCamera,cancelPhoneCamera,releaseCamera,onCameraEnded} from './phone-camera-host.js';
+import {HandIdentityTracker,palmFacing} from './live-hands.js';
+import {drawLiveGlove} from './live-glove.js';
+import {HAND_BONES} from './pose.js';
+import {tr} from './i18n.js';
+import {groundPartner,groundHandTargets,groundPracticeCamera,groundScreenHand,groundScreenPoint,groundHandMatch,GROUND_HAND_HOLD} from './ground-hand-practice.js';
 
-const groundAngles={
- angle:[2.7,.50],top:[0,Math.PI/2],side:[-1.1,.32],
-};
-
-export function groundView(kesa,view,aspect){
- if(kesa)return positionCamera('kesa-gatame',view,aspect);
- const [yaw,pitch]=groundAngles[view];
- // Keep the arm area legible in both the wide demo and square camera inset.
- return {yaw,pitch,center:[-.29,.38,-.25],extent:Math.max(1.27,1.55/aspect)};
+const names=[t('왼손','Left hand'),t('오른손','Right hand')];
+const waiting=t('양손과 팔이 카메라에 보이도록 해 주세요.','Show both hands and forearms to the camera.');
+const guide=t('금색 표시에 양손의 위치를 맞추세요.','Match both hands to the gold markers.');
+function text(el,value){if(el.textContent!==value)el.textContent=value;}
+function marker(ctx,p,r,name,matched){
+ const color=matched?'#b7edca':'#f3c86d';
+ ctx.beginPath();
+ ctx.arc(p.x,p.y,r,0,Math.PI*2);
+ ctx.strokeStyle='#182932';
+ ctx.lineWidth=4;
+ ctx.stroke();
+ ctx.strokeStyle=color;
+ ctx.lineWidth=2;
+ ctx.stroke();
+ if(!name)return;
+ ctx.textAlign='center';
+ ctx.textBaseline='middle';
+ ctx.font='bold 11px sans-serif';
+ ctx.strokeStyle='#182932';
+ ctx.strokeText(name,p.x+r+8,p.y);
+ ctx.fillStyle=color;
+ ctx.fillText(name,p.x+r+8,p.y);
 }
 
-function drawGuide(canvas,pose){
- const ctx=canvas.getContext('2d');ctx.clearRect(0,0,360,260);
- const project=p=>[180+p[0]*125,120+p[2]*70-p[1]*85];
- for(const [rig,color]of [[pose.uke,'#5687a0'],[pose.tori,'#d6a24d']]){
-  ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=ctx.fillStyle=color;
-  for(const limbs of [rig.legs,rig.arms])for(const arm of Object.values(limbs)){
-   const pts=[arm.root,arm.joint,arm.end].map(project);ctx.lineWidth=limbs===rig.legs?20:13;
-   ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
-  }
-  const torso=[rig.shoulders.left,rig.shoulders.right,rig.legs.right.root,rig.legs.left.root].map(project);
-  ctx.beginPath();torso.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill();
-  const [x,y]=project(rig.head);ctx.beginPath();ctx.arc(x,y,15,0,Math.PI*2);ctx.fill();
- }
-}
 export function openGroundLesson(lesson){
- const root=document.getElementById('throw-screen'),kesa=lesson.id==='kesa-gatame';
- root.innerHTML=`<header class="throw-heading"><div><div class="eyebrow">${lesson.roman}</div><h1>${lesson.name}</h1></div><span class="throw-kanji">${lesson.kanji}</span></header>
- <div class="ground-layout"><section><div class="ground-stage">
- <video id="ground-video" autoplay muted playsinline hidden></video><canvas id="ground-scene" aria-label="${t('3D 동작 시연','3D demonstration')}"></canvas>
- <div id="ground-guide" hidden><span id="ground-guide-step"></span><canvas id="ground-guide-canvas" width="360" height="260" aria-label="${t('따라 할 자세','Target pose')}"></canvas></div></div>
- <div class="ground-result"><strong id="ground-score"></strong><span id="ground-feedback" role="status"></span><progress id="ground-hold" max="1" value="0"></progress></div>
- <div class="throw-controls"><button id="ground-play" class="outline"></button><button id="ground-start" class="primary">${t('웹캠으로 시작','Start with webcam')}</button><button id="ground-phone" class="outline">${t('스마트폰 카메라 연결','Connect phone camera')}</button><button id="ground-reset" class="outline">${t('처음부터','Restart')}</button><button id="ground-stop" class="outline" hidden>${t('카메라 끄기','Stop camera')}</button><button id="ground-resume" class="outline" hidden>${t('카메라 영상 시작','Start camera video')}</button></div>
- <div id="ground-views" class="throw-toolbar"><button data-ground-view="angle" aria-pressed="true">${t('사선','Oblique')}</button><button data-ground-view="top" aria-pressed="false">${t('위에서','Top')}</button><button data-ground-view="side" aria-pressed="false">${t('측면','Side')}</button></div>
- <p id="ground-status" role="status"></p></section>
- <aside class="ground-coach"><h2 id="ground-title"></h2><ol>${lesson.steps.map((step,i)=>`<li data-ground-step="${i}">${step}</li>`).join('')}</ol><div id="ground-inset"></div></aside></div>`;
- const $=id=>root.querySelector('#'+id),video=$('ground-video'),scene=$('ground-scene'),stageNode=root.querySelector('.ground-stage'),game=new GroundProgress(lesson.id);
- const abort=new AbortController(),on=(el,event,fn)=>el.addEventListener(event,fn,{signal:abort.signal});
- let renderer;try{renderer=createThrowRenderer(scene)}catch{ $('ground-status').textContent=t('3D를 표시할 수 없습니다. 다른 브라우저로 열어 주세요.','3D is unavailable. Please use another browser.');return ()=>abort.abort();}
- let demo=true,playing=true,elapsed=0,lastTick=0,raf=0,disposed=false,stream=null,tracker=null,ready=false,busy=false,data=null,lastResult=0,lastFrame=-1,sent=0,generation=0,startAt=Infinity,initTimer,frameTimer;
- let view='angle',viewAspect=0,viewKey=null,camera=null;
- const playback=createCameraPlayback(video,$('ground-resume'),{onBlocked:()=>{$('ground-status').textContent=t('카메라 영상 시작을 눌러 주세요.','Tap Start camera video.');}});
- function stop(){
-  generation++;clearTimeout(initTimer);clearTimeout(frameTimer);cancelPhoneCamera();playback.cancel();tracker?.terminate();tracker=null;releaseCamera(stream);stream=null;video.srcObject=null;video.hidden=true;
-  ready=busy=false;data=null;lastFrame=-1;game.hold=0;game.under=false;game.last=null;startAt=Infinity;
-  $('ground-start').disabled=$('ground-phone').disabled=false;$('ground-stop').hidden=true;
+ const root=document.getElementById('throw-screen');
+ const partner=groundPartner(lesson.id),sites=groundHandTargets(lesson.id,partner.uke);
+ const identity=new HandIdentityTracker();
+ const restart=tr('현재 동작 다시 시작');
+ root.innerHTML=`
+ <header class="heading"><div><div class="eyebrow">${lesson.roman}</div><h1>${lesson.name}</h1><p>${guide}</p></div>
+  <div class="session-label"><strong>${t('양손 위치 맞추기','Match both hands')}</strong><span>${t('지정 위치 · 1.2초 유지','Target positions · Hold for 1.2 s')}</span></div>
+ </header>
+ <div class="workspace ground-workspace">
+  <section class="studio" aria-label="${tr('실시간 연습 화면')}">
+   <div class="studio-bar"><span><i class="practice-status-dot" id="ground-status-dot"></i><span id="ground-camera-state"></span></span></div>
+   <div class="viewport">
+    <video id="ground-video" class="practice-video" aria-label="${t('내 카메라','My camera')}" muted playsinline hidden></video>
+    <canvas id="ground-scene" class="practice-partner" aria-label="${t('3D 상대 캐릭터','3D practice partner')}"></canvas>
+    <canvas id="ground-hands" class="practice-overlay" aria-hidden="true"></canvas>
+    <div class="stage-top"><span class="live-pill" id="ground-mode"></span></div>
+    <div class="countdown" id="ground-countdown" hidden></div>
+    <div class="stage-bottom"><div class="legend"><span><i class="target-dot"></i>${t('금색 목표 위치','Gold target')}</span><span><i class="user-dot"></i>${tr('파란색 내 손')}</span></div></div>
+   </div>
+   <div id="ground-result" class="live-score" data-level="waiting"><span>${t('맞춘 손','Matched hands')}</span><strong id="ground-score">—</strong><span id="ground-meter"></span><p id="ground-feedback"></p></div>
+   <div id="ground-welcome" class="welcome"><p>${t('손 위치 가이드를 확인한 뒤 시작하세요.','Check the hand placement guide before starting.')}</p><button id="ground-start" class="primary">${tr('카메라 켜고 연습')} <span>↗</span></button></div>
+   <div class="transport"><div>
+    <button id="ground-practice" class="primary small"></button>
+    <button id="ground-reset" class="icon-button" title="${restart}" aria-label="${restart}" disabled>↺</button><span class="practice-timer" id="ground-timer">00:00</span>
+   </div><div>
+    <label class="toggle"><input id="ground-skeleton" type="checkbox" /><span></span>${tr('관절 표시')}</label>
+    <label class="toggle"><input id="ground-mirror" type="checkbox" checked /><span></span>${tr('거울 모드')}</label>
+    <button id="ground-stop" class="quiet" disabled>${tr('카메라 끄기')}</button>
+   </div></div>
+   <p id="ground-status" class="notice" role="status" hidden></p>
+   <button id="ground-phone" class="outline retry-tracking">${tr('스마트폰 카메라 연결')}</button>
+   <button id="ground-resume" class="quiet retry-tracking" hidden>${tr('카메라 영상 시작')}</button>
+   <button id="ground-retry" class="quiet retry-tracking" hidden>${tr('영상은 유지하고 자세 추적 다시 연결 ↻')}</button>
+  </section>
+  <aside class="panel">
+   <section class="target-panel" id="ground-target-panel">
+    <div class="section-title"><h2>${tr('지금 따라 할 동작')}</h2></div>
+    <ol id="ground-targets" class="practice-steps">${sites.map((s,i)=>`<li><strong>${names[i]}</strong> · ${t(s.ko,s.en)}</li>`).join('')}</ol>
+    <div class="hold-row"><span>${t('손 위치 유지','Hold hand positions')}</span><strong id="ground-hold-text"></strong></div>
+    <progress id="ground-hold" class="progress practice-progress" max="1" value="0" aria-label="${t('손 위치 유지','Hold hand positions')}"></progress>
+   </section>
+  </aside>
+ </div>`;
+ const $=id=>root.querySelector('#'+id),video=$('ground-video'),scene=$('ground-scene'),overlay=$('ground-hands');
+ const ctx=overlay.getContext('2d'),events=new AbortController();
+ const on=(el,event,fn)=>el.addEventListener(event,fn,{signal:events.signal});
+ const status=(message,error=false)=>{
+  const notice=$('ground-status');
+  text(notice,message);notice.hidden=!message;notice.classList.toggle('error',error);
+ };
+ let renderer;
+ try{renderer=createThrowRenderer(scene);}
+ catch{status(t('3D 화면을 열 수 없습니다.','Could not open the 3D display.'),true);$('ground-start').disabled=$('ground-practice').disabled=$('ground-phone').disabled=true;return;}
+ let renderedWidth,renderedHeight,renderedRatio;
+ let lastTick=0,raf=0,disposed=false;
+ let running=false,countdown=0,elapsed=0;
+ let stream=null,tracker=null,ready=false,busy=false,observed=null,received=-Infinity,generation=0;
+ let pending=false,lastVideo=-1,sent=-Infinity,initTimer,frameTimer,hold=0,done=false;
+ const targetItems=[...$('ground-targets').children];
+ const controls=$('ground-practice'),score=$('ground-result'),meter=$('ground-meter');
+ const progress=$('ground-hold'),count=$('ground-countdown'),mirror=$('ground-mirror');
+ video.style.transform='scaleX(-1)';
+ const playback=createCameraPlayback(video,$('ground-resume'),{
+  onBlocked:()=>status(t('카메라 영상 시작을 눌러 주세요.','Tap Start camera video.')),
+  onRetryFailed:()=>status(t('영상이 차단됐습니다. 브라우저 설정을 확인해 주세요.','Video playback is blocked. Check your browser settings.'),true),
+ });
+ function resetHands(){
+  identity.reset();observed=null;hold=0;done=false;
  }
- function fail(){stop();$('ground-status').textContent=t('카메라 또는 자세 인식을 연결하지 못했습니다. 다시 시작해 주세요.','Camera or tracking failed. Please start again.');}
- async function start(phone=false){
-  stop();demo=false;playing=false;game.reset();const current=generation;
-  $('ground-start').disabled=$('ground-phone').disabled=true;$('ground-stop').hidden=false;$('ground-status').textContent=t('카메라 준비 중…','Preparing camera…');
+ function stopTracking(){
+  clearTimeout(initTimer);clearTimeout(frameTimer);tracker?.terminate();tracker=null;
+  pending=ready=busy=running=false;countdown=0;lastVideo=-1;sent=received=-Infinity;resetHands();
+ }
+ function stop(){
+  generation++;stopTracking();cancelPhoneCamera();playback.cancel();
+  releaseCamera(stream);stream=null;video.srcObject=null;video.hidden=true;
+  elapsed=0;
+ }
+ function fail(message){stop();status(message,true);}
+ function trackingFailed(message){stopTracking();status(message,true);}
+ function begin(){running=true;countdown=3;hold=0;done=false;}
+ function connectTracker(){
+  stopTracking();pending=true;
+  status(tr('카메라가 연결되었습니다. 자세 추적 모델을 준비하고 있습니다.'));
+  const trackingError=()=>trackingFailed(t('손 추적을 시작하지 못했습니다. 다시 연결해 주세요.','Hand tracking failed. Reconnect tracking.'));
   try{
-   const acquired=phone?await connectPhoneCamera({orientation:'landscape',autoRotate:kesa,isCurrent:()=>current===generation&&!disposed}):await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:false});
-   if(current!==generation||disposed){releaseCamera(acquired);return;}if(!acquired){stop();return;}
-   stream=acquired;video.srcObject=stream;onCameraEnded(stream,()=>{if(current===generation){stop();$('ground-status').textContent=t('카메라 연결이 끝났습니다.','Camera disconnected.');}});
-   if(!await playback.start(()=>current===generation&&!disposed))return;
-   tracker=createPracticeTracker();tracker.onmessage=({data:message})=>{
-    if(current!==generation||disposed)return;
-    if(message.type==='ready'){clearTimeout(initTimer);ready=true;startAt=performance.now()+2000;$('ground-status').textContent='';}
-    if(message.type==='result'){clearTimeout(frameTimer);busy=false;data=message;lastResult=performance.now();}
-    if(message.type==='error')fail();
-   };tracker.onerror=fail;initTimer=setTimeout(()=>{if(current===generation)fail()},30000);tracker.postMessage({type:'init'});
-  }catch{if(current===generation)fail();}
+   const worker=createPracticeTracker();tracker=worker;
+   const current=()=>tracker===worker;
+   worker.onerror=()=>{if(current())trackingError();};
+   worker.onmessage=({data})=>{
+    if(!current())return;
+    if(data.type==='ready'){clearTimeout(initTimer);pending=false;ready=true;begin();status('');}
+    if(data.type==='error')trackingError();
+    if(data.type==='result'){
+     clearTimeout(frameTimer);busy=false;received=performance.now();
+     const hands=data.hands??[];
+     observed={hands,identified:identity.update(hands,data.points,received)};
+    }
+   };
+   initTimer=setTimeout(()=>{if(current())trackingError();},90000);
+   worker.postMessage({type:'init'});
+  }catch{trackingError();}
+ }
+ async function start(phone=false){
+  stop();pending=true;
+  const session=generation;
+  const current=()=>session===generation&&!disposed;
+  status(t('카메라 연결 중…','Connecting camera…'));
+  try{
+   const acquired=phone?await connectPhoneCamera({orientation:'landscape',autoRotate:true,isCurrent:current}):
+    await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+   if(!current()){releaseCamera(acquired);return;}
+   if(!acquired){stop();status('');return;}
+   stream=acquired;video.srcObject=stream;
+   onCameraEnded(stream,()=>{if(current())fail(t('카메라 연결이 끊겼습니다.','The camera disconnected.'));});
+   if(!await playback.start(current)||!current())return;
+   connectTracker();
+  }catch(error){
+   if(current())fail(error.name==='PhoneCameraError'?error.message:error.name==='NotAllowedError'?
+    t('카메라 권한을 허용한 뒤 다시 시도해 주세요.','Allow camera access and try again.'):
+    t('카메라를 연결하지 못했습니다.','Could not connect the camera.'));
+  }
  }
  async function infer(now){
-  if(!ready||busy||document.hidden||video.readyState<2||video.currentTime===lastFrame||now-sent<75)return;
-  busy=true;lastFrame=video.currentTime;sent=now;const current=generation;
-  try{const bitmap=await createImageBitmap(video);if(current!==generation||disposed){bitmap.close();return;}frameTimer=setTimeout(()=>{if(current===generation)fail()},5000);tracker.postMessage({type:'frame',bitmap,time:now},[bitmap]);}
-  catch{if(current===generation)fail();}
+  if(!ready||busy||document.hidden||video.readyState<2||video.currentTime===lastVideo||now-sent<65)return;
+  const worker=tracker;
+  busy=true;sent=now;lastVideo=video.currentTime;
+  try{
+   const bitmap=await createImageBitmap(video);
+   if(worker!==tracker){bitmap.close();return;}
+   frameTimer=setTimeout(()=>{if(worker===tracker)trackingFailed(t('손 추적 응답이 지연되었습니다.','Hand tracking timed out.'));},15000);
+   worker.postMessage({type:'frame',bitmap,time:now},[bitmap]);
+  }catch{if(worker===tracker)trackingFailed(t('카메라 프레임을 읽지 못했습니다.','Could not read the camera frame.'));}
+ }
+ function cameraControls(){
+  $('ground-welcome').hidden=pending||!!stream;
+  $('ground-start').disabled=pending||!!stream;
+  $('ground-phone').disabled=pending||!!stream;
+  $('ground-stop').disabled=!pending&&!stream;
+  $('ground-reset').disabled=!ready;
+  $('ground-retry').hidden=!stream||ready||pending;
+  $('ground-status-dot').classList.toggle('active',!!stream);
+  text($('ground-camera-state'),ready?tr('카메라 연결됨'):pending?tr('자세 추적 준비 중'):stream?
+   tr('카메라 켜짐 · 자세 추적 중단'):tr('카메라 대기 중'));
+  text($('ground-mode'),ready?t('실시간 연습','Live practice'):tr('손 위치 가이드'));
+  controls.disabled=pending||!!stream&&!ready;
+  text(controls,running?t('일시 정지 Ⅱ','Pause Ⅱ'):t('내 동작 연습 ▶','Practice my movement ▶'));
+  count.hidden=countdown<=0;
+  if(!count.hidden)text(count,String(Math.ceil(countdown)));
+  const seconds=Math.floor(elapsed);
+  text($('ground-timer'),`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`);
+ }
+ function practice(now,dt,w,h,aspect){
+  const camera=groundPracticeCamera(lesson.id,partner.uke,aspect);
+  const ratio=Math.min(2,devicePixelRatio||1),width=Math.round(w*ratio),height=Math.round(h*ratio);
+  if(overlay.width!==width||overlay.height!==height){overlay.width=width;overlay.height=height;}
+  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
+  const fresh=ready&&now-received<250&&!document.hidden?observed:null;
+  const mirrored=mirror.checked;
+  const raw=fresh?.hands??[],hands=raw.map(hand=>groundScreenHand(hand,w,h,mirrored));
+  const radius=Math.max(9,Math.min(22,h*.045));
+  const targets=sites.map(site=>groundScreenPoint(site.point,camera,w,h));
+  const matched=groundHandMatch((fresh?.identified??[]).map(hand=>groundScreenHand(hand,w,h,mirrored)),targets,radius*1.4);
+  const matches=matched.filter(hand=>hand.matched).length;
+  if(running&&!countdown&&!done)hold=matches===2?Math.min(1,hold+dt/GROUND_HAND_HOLD):0;
+  done ||= hold>=1;
+  const missing=matched.findIndex(hand=>!hand.matched);
+  const feedback=!ready?'':done?t('손 위치 맞추기 완료','Hand placement complete'):
+   !running?t('연습 일시 정지','Practice paused'):countdown?t('잠시 후 시작합니다','Starting shortly'):
+   !raw.length?waiting:missing<0?t('그 위치를 잠깐 유지하세요.','Hold the positions briefly.'):
+   matched[missing].center?`${names[missing]} · ${t(sites[missing].ko,sites[missing].en)}`:waiting;
+  if(w!==renderedWidth||h!==renderedHeight||ratio!==renderedRatio){
+   renderer.draw(partner,camera);
+   renderedWidth=w;renderedHeight=h;renderedRatio=ratio;
+  }
+  for(const [i,hand] of hands.entries()){
+   if(!hand)continue;
+   const left=fresh?.identified?.[0]===raw[i];
+   drawLiveGlove(ctx,hand,palmFacing(raw[i],left,mirrored));
+   if($('ground-skeleton').checked){
+    ctx.beginPath();
+    for(const [a,b] of HAND_BONES){ctx.moveTo(hand[a].x,hand[a].y);ctx.lineTo(hand[b].x,hand[b].y);}
+    ctx.strokeStyle='#b6d9fb';ctx.lineWidth=1;ctx.stroke();
+   }
+  }
+  targets.forEach((p,i)=>marker(ctx,p,radius,i?'R':'L',matched[i].matched));
+  targetItems.forEach((item,i)=>item.classList.toggle('complete',matched[i].matched));
+  text($('ground-feedback'),feedback);
+  text($('ground-score'),ready?`${matches}/2`:'—');
+  const visible=hands.filter(Boolean).length;
+  text(meter,ready?t(`${visible}개 손 인식`,`${visible} hands detected`):'');
+  score.dataset.level=!ready?'waiting':matches===2?'good':matches===1?'near':'adjust';
+  const seconds=(hold*GROUND_HAND_HOLD).toFixed(1);
+  text($('ground-hold-text'),t(`${seconds} / ${GROUND_HAND_HOLD}초`,`${seconds} / ${GROUND_HAND_HOLD} s`));
+  progress.value=hold;
+  overlay.dataset.targets=JSON.stringify(targets);
+  overlay.dataset.liveHands=String(visible);
+  overlay.dataset.matched=String(matches);
  }
  function tick(now){
-  if(disposed)return;void infer(now);
+  if(disposed)return;
+  void infer(now);
   const dt=lastTick?Math.min(.1,(now-lastTick)/1000):0;lastTick=now;
-  if(demo&&playing&&!document.hidden)elapsed+=dt;
-  const demoFrame=demo?groundDemoFrame(lesson.id,elapsed):null;
-  const time=demoFrame?.time??(kesa?game.stage+1:game.stage===0?1:game.stage===2?3:game.under?2:1.35);
-  const demoStage=Math.min(2,Math.floor(time));
-  const fresh=ready&&now-lastResult<350&&!document.hidden?data:null;
-  const state=demo?{stage:demoStage}:game.update(fresh?.points,fresh?.hands,video.videoHeight/(video.videoWidth||1),now,ready&&now>=startAt&&!document.hidden);
-  const pose=kesa&&demo?sampleGroundPosition(lesson.id,time*POSITION_DURATION/3):
-   demoFrame?.resting?sampleGroundRest():sampleGround(lesson.id,time);
-  root.classList.toggle('ground-practice',!demo);root.classList.toggle('ground-kesa',kesa);
-  if(!demo&&!kesa){if(scene.parentElement!==$('ground-inset'))$('ground-inset').append(scene);}
-  else if(scene.parentElement!==stageNode)stageNode.prepend(scene);
-  scene.hidden=!demo&&kesa;$('ground-guide').hidden=demo||!kesa;$('ground-views').hidden=!demo&&kesa;
-  if(!kesa)scene.style.opacity=demoFrame?.opacity??1;
-  if(!scene.hidden){
-   const aspect=scene.clientWidth/Math.max(1,scene.clientHeight)||1;
-   if(view!==viewKey||aspect!==viewAspect){
-    viewKey=view;viewAspect=aspect;camera={...groundView(kesa,view,aspect),gold:true};
-   }
-   renderer.draw(pose,camera);
+  if(running&&!document.hidden){
+   if(countdown)countdown=Math.max(0,countdown-dt);
+   else if(!done)elapsed+=dt;
   }
-  if(!demo&&kesa){drawGuide($('ground-guide-canvas'),pose);$('ground-guide-step').textContent=`${state.stage+1} / 3`;}
-  $('ground-title').textContent=lesson.steps[state.stage];
-  root.querySelectorAll('[data-ground-step]').forEach((el,i)=>{el.classList.toggle('current',i===state.stage);el.classList.toggle('complete',!demo&&(i<state.stage||state.done));});
-  $('ground-play').textContent=demo?(playing?t('시연 일시정지','Pause demo'):t('시연 재생','Play demo')):t('3D 시연 보기','Watch 3D demo');
-  $('ground-score').textContent=demo?'':state.done||state.transition?'Perfect':fresh?`${state.score}%`:'—';$('ground-hold').hidden=demo;$('ground-hold').value=state.hold||0;
-  const hints={tracking:kesa?t('전신을 보여 주세요.','Show your whole body.'):t('상체와 양손을 보여 주세요.','Show your upper body and both hands.'),right:t('오른손을 가슴 아래에 두고 쥐세요.','Close your right hand below your chest.'),under:t('왼손을 오른손 아래로 넣으세요.','Move your left hand below your right hand.'),connect:t('왼손으로 오른팔 손목 위를 잡으세요.','Grip your right forearm just above the wrist.'),sit:t('옆으로 앉아 무릎을 굽히고 다리를 벌리세요.','Sit alongside, bend the knee and spread your legs.'),wrap:t('오른팔은 머리 쪽, 왼손은 소매 쪽에 두세요.','Place your right arm near the head and left hand near the sleeve.'),hold:t('그대로 유지','Hold'),position:t('가이드 자세를 따라 하세요.','Follow the guide pose.')};
-  hints.lift=t('손목을 유지하고 왼팔을 들어 올리세요.','Keep the wrist fixed and lift your left arm.');
-  $('ground-feedback').textContent=demo?'':state.done?'Perfect':ready&&now<startAt?String(Math.ceil((startAt-now)/1000)):state.transition?'Perfect':hints[state.issue]||'';
-  root.dataset.groundStage=String(state.stage);root.dataset.groundDone=String(!!state.done);root.dataset.groundReady=String(ready);root.dataset.groundDemo=String(demo);root.dataset.groundUnder=String(game.under);
+  cameraControls();
+  const {width:w,height:h}=scene.getBoundingClientRect();
+  if(w&&h)practice(now,dt,w,h,w/h);
   raf=requestAnimationFrame(tick);
  }
- on($('ground-start'),'click',()=>void start());on($('ground-phone'),'click',()=>void start(true));on($('ground-stop'),'click',stop);
- on($('ground-play'),'click',()=>{if(demo)playing=!playing;else{stop();demo=true;playing=true;elapsed=0;}});
- on($('ground-reset'),'click',()=>{game.reset();elapsed=0;startAt=ready?performance.now()+2000:Infinity;});
- root.querySelectorAll('[data-ground-view]').forEach(button=>on(button,'click',()=>{view=button.dataset.groundView;root.querySelectorAll('[data-ground-view]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));}));
- on(document,'visibilitychange',()=>{data=null;game.hold=0;game.under=false;game.last=null;lastTick=0;});
- function cleanup(){if(disposed)return;disposed=true;stop();cancelAnimationFrame(raf);renderer.dispose();abort.abort();root.classList.remove('ground-practice','ground-kesa');}
- on(document,'judo-exit',cleanup);on(window,'pagehide',cleanup);raf=requestAnimationFrame(tick);return cleanup;
+ on($('ground-start'),'click',()=>void start());
+ on($('ground-phone'),'click',()=>void start(true));
+ on($('ground-stop'),'click',()=>{stop();status('');});
+ on($('ground-retry'),'click',connectTracker);
+ on(controls,'click',()=>{
+  if(!stream){void start();return;}
+  if(running){running=false;countdown=0;if(!done)hold=0;}
+  else begin();
+ });
+ on($('ground-reset'),'click',()=>{elapsed=0;resetHands();if(running)begin();});
+ on(mirror,'change',()=>{video.style.transform=mirror.checked?'scaleX(-1)':'none';resetHands();});
+ on(document,'visibilitychange',()=>{
+  if(!document.hidden)return;
+  resetHands();running=false;countdown=0;lastTick=0;
+ });
+ function cleanup(){if(disposed)return;disposed=true;stop();cancelAnimationFrame(raf);renderer.dispose();events.abort();}
+ on(document,'judo-exit',cleanup);on(window,'pagehide',cleanup);
+ raf=requestAnimationFrame(tick);
+ return cleanup;
 }

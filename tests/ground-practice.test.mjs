@@ -5,15 +5,17 @@ import {groundFixture} from './ground-fixture.mjs';
 import {bodyShapes,bodyOverlap} from '../src/throw-body.js';
 import {groundContactShapes} from '../src/throw-render.js';
 import {GROUND_CONTACT_RATE} from '../src/ground-contact-data.js';
-import {groundView} from '../src/ground-lesson.js';
+import {groundHandMatch,groundHandTargets,groundPartner,groundPracticeCamera,groundScreenHand,groundScreenPoint} from '../src/ground-hand-practice.js';
+import {dot,sub} from '../src/throw-motion.js';
 
 test('ude keeps both reference arms and the blue right arm inside all three views',()=>{
  const aspects=[.9,1,1.55,16/9,2.2];
+ const angles={angle:[2.7,.50],top:[0,Math.PI/2],side:[-1.1,.32]};
  for(let frame=-1;frame<=60;frame++){
   const pose=frame===-1?sampleGroundRest():sampleGround('ude-garami',frame/20);
   const meshes=groundContactShapes(pose).filter(m=>!m.id.startsWith('uke.left.'));
-  for(const view of ['angle','top','side'])for(const aspect of aspects){
-   const {yaw,pitch,center,extent}=groundView(false,view,aspect);
+  for(const [view,[yaw,pitch]] of Object.entries(angles))for(const aspect of aspects){
+   const center=[-.29,.38,-.25],extent=Math.max(1.27,1.55/aspect);
    const horizontal=[Math.cos(yaw),0,-Math.sin(yaw)];
    const vertical=[-Math.sin(yaw)*Math.sin(pitch),Math.cos(pitch),-Math.cos(yaw)*Math.sin(pitch)];
    for(const mesh of meshes)for(const point of mesh.points){
@@ -36,7 +38,6 @@ test('ude plays the motion forward and cuts back to the resting shot at near-zer
   previous=frame;
  }
  assert.equal(starts,3);assert.equal(restarts,3);
- assert.deepEqual(groundDemoFrame('kesa-gatame',6),{time:2,opacity:1});
 });
 
 test('ude resting shot shows a right angle on the mat with fixed bones and no floating forearm',()=>{
@@ -101,38 +102,81 @@ test('ude requires right grip, under-arm passage and then a distinct left grip',
  feed(3,30);assert.equal(game.done,true);
  game.reset();assert.equal(game.under,false);assert.equal(game.stage,0);
 });
-test('kesa requires a seated base, ordered arm placement and final hold',()=>{
- const game=new GroundProgress('kesa-gatame');let now=0;
- const f=groundFixture('kesa-gatame'),standing=structuredClone(f.points);
- for(const i of [25,26,27,28])standing[i].visibility=0;
- for(let i=0;i<30;i++)game.update(standing,[],9/16,now+=50);assert.equal(game.stage,0);
- for(let stage=0;stage<3;stage++){now+=800;for(let i=0;i<36;i++)game.update(f.points,[],9/16,now+=50);assert.equal(game.stage,Math.min(stage+1,2));}
- assert.equal(game.done,true);
+function practicedHand(x,y,{up=false,closed=true}={}){
+ const point=(dx,dy)=>({x:x+dx,y:y+dy}),hand=[point(0,16)];
+ for(let i=1;i<=4;i++)hand.push(point(up?-i*2:-i*5,up?-i*5:i));
+ for(let finger=0;finger<4;finger++){
+  const dx=(finger-1.5)*5;
+  hand.push(point(dx,0),point(dx,-10),point(dx,closed?-12:-16),point(dx,closed?-5:-22));
+ }
+ return hand;
+}
+
+test('pin practice guides use the receiver’s anatomical sides and requested contact regions',()=>{
+ const configs={
+  'kesa-gatame':['right upper sleeve','left armpit'],
+  'kuzure-kesa-gatame':['right upper sleeve','left neck'],
+  'yoko-shiho-gatame':['right neck','between thighs'],
+  'tate-shiho-gatame':['right neck','left armpit'],
+ };
+ for(const [id,regions] of Object.entries(configs)){
+  const {uke}=groundPartner(id);
+  const distance=(a,b)=>Math.hypot(...sub(a,b));
+  groundHandTargets(id,uke).forEach(({point},index)=>{
+   const region=regions[index],fromPelvis=sub(point,uke.pelvis);
+   const lateral=dot(fromPelvis,uke.right),headward=dot(fromPelvis,uke.up);
+   if(region==='right upper sleeve'){
+    const {root,joint}=uke.arms.right;
+    assert.ok(lateral>0&&distance(root,point)>.1&&distance(joint,point)>.1,id);
+    assert.ok(Math.abs(distance(root,point)+distance(point,joint)-distance(root,joint))<1e-8,id);
+   }else if(region==='left armpit'){
+    assert.ok(lateral<0&&headward<dot(sub(uke.shoulders.left,uke.pelvis),uke.up),id);
+    assert.ok(distance(point,uke.shoulders.left)<.15,id);
+   }else if(region==='between thighs'){
+    const thighAlongBody=side=>dot(sub(uke.legs[side].joint,uke.pelvis),uke.up);
+    assert.ok(Math.abs(lateral)<.05&&headward<-.15&&headward>Math.max(thighAlongBody('left'),thighAlongBody('right')),id);
+   }else{
+    assert.ok(region==='left neck'?lateral<0:lateral>0,id);
+    assert.ok(distance(point,uke.neck)<.14,id);
+   }
+  });
+ }
 });
+
+test('yoko practice rotates the receiver counterclockwise and keeps both targets in view',()=>{
+ const id='yoko-shiho-gatame',{uke}=groundPartner(id);
+ for(const [width,height] of [[640,360],[350,450]]){
+  const camera=groundPracticeCamera(id,uke,width/height);
+  const project=point=>groundScreenPoint(point,camera,width,height);
+  assert.ok(project(uke.head).x<project(uke.pelvis).x);
+  assert.ok(project(uke.shoulders.right).y>project(uke.shoulders.left).y);
+  const [left,right]=groundHandTargets(id,uke).map(({point})=>project(point));
+  assert.ok(left.x<project(uke.pelvis).x&&right.x>project(uke.pelvis).x);
+  for(const {x,y} of [left,right])assert.ok(x>0&&x<width&&y>0&&y<height);
+ }
+});
+
+test('each pin projects distinct hand targets and requires the matching observed side',()=>{
+ const width=640,height=360;
+ for(const id of ['kesa-gatame','kuzure-kesa-gatame','yoko-shiho-gatame','tate-shiho-gatame']){
+  const {uke}=groundPartner(id),camera=groundPracticeCamera(id,uke,width/height);
+  const points=groundHandTargets(id,uke).map(({point})=>groundScreenPoint(point,camera,width,height));
+  for(const {x,y} of points)assert.ok(x>0&&x<width&&y>0&&y<height,id);
+  const hands=points.map(({x,y})=>groundScreenHand(practicedHand(x,y).map(p=>({x:1-p.x/width,y:p.y/height})),width,height));
+  const matched=hands=>groundHandMatch(hands,points,22).map(m=>m.matched);
+  assert.deepEqual(matched(hands),[true,true],id);
+  assert.deepEqual(matched([hands[1],hands[0]]),[false,false],id);
+  assert.deepEqual(matched([null,hands[1]]),[false,true],id);
+  assert.deepEqual(matched([]),[false,false],id);
+ }
+});
+
 test('tracking loss and inactive practice cannot complete or preserve a grip',()=>{
  const g=new GroundProgress('ude-garami'),f=groundFixture('ude-garami');
  for(let i=0;i<10;i++)g.update(f.points,f.hands,9/16,i*50);assert(g.hold>0);
  g.update(null,null,9/16,500);assert.equal(g.hold,0);
  for(let i=0;i<30;i++)g.update(f.points,f.hands,9/16,600+i*50,false);
  assert.equal(g.stage,0);
-});
-
-test('kesa keeps rigid limbs, split seated legs and a sideways trunk lean toward uke',()=>{
- for(let time=0;time<=3;time+=.03){
-  const {tori,uke}=sampleGround('kesa-gatame',time);
-  for(const rig of [tori,uke])for(const [limbs,a,b]of [[rig.arms,.33,.31],[rig.legs,.46,.45]])for(const limb of Object.values(limbs)){
-   const d=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-   assert(Math.abs(d(limb.root,limb.joint)-a)<1e-6);
-   assert(Math.abs(d(limb.joint,limb.end)-b)<1e-6);
-   assert(limb.joint[1]>=0);assert(limb.end[1]>=0);
-  }
- }
- const {tori}=sampleGround('kesa-gatame',3);
- assert(tori.pelvis[1]<.3);
- assert(tori.head[0]>tori.pelvis[0]+.3);
- assert(tori.forward[2]<0,'face uke head, not feet');
- assert(tori.legs.right.end[2]<tori.pelvis[2]-.5);
- assert(tori.legs.left.end[2]>tori.pelvis[2]+.5);
 });
 
 test('ude reference arms keep bone lengths and reach both grip targets',()=>{

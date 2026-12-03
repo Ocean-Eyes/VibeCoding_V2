@@ -1,8 +1,6 @@
 // Shared by browser navigation and the local server. Only published screens
 // have routes; unavailable lessons stay on their category's existing cards.
 export const ROUTES=[
- // {path:'/katame-waza/kansetsu-waza/ude-garami',screen:'lesson',category:'katame',lesson:'ude-garami',parent:'/katame-waza/kansetsu-waza'},
- {path:'/katame-waza/kansetsu-waza/juji-gatame',screen:'lesson',category:'katame',lesson:'juji-gatame',parent:'/katame-waza/kansetsu-waza'},
  {path:'/katame-waza/osaekomi-waza/kesa-gatame',screen:'lesson',category:'katame',lesson:'kesa-gatame',parent:'/katame-waza/osaekomi-waza'},
  {path:'/katame-waza/osaekomi-waza/kuzure-kesa-gatame',screen:'lesson',category:'katame',lesson:'kuzure-kesa-gatame',parent:'/katame-waza/osaekomi-waza'},
  {path:'/katame-waza/osaekomi-waza/yoko-shiho-gatame',screen:'lesson',category:'katame',lesson:'yoko-shiho-gatame',parent:'/katame-waza/osaekomi-waza'},
@@ -16,7 +14,6 @@ export const ROUTES=[
  {path:'/throws/o-uchi-gari',screen:'lesson',category:'throws',lesson:'o-uchi-gari',parent:'/throws'},
  {path:'/throws/ippon-seoi-nage',screen:'lesson',category:'throws',lesson:'ippon-seoi-nage',parent:'/throws'},
  {path:'/katame-waza/shime-waza',screen:'category',category:'katame',group:'shime-waza',parent:'/katame-waza'},
- {path:'/katame-waza/kansetsu-waza',screen:'category',category:'katame',group:'kansetsu-waza',parent:'/katame-waza'},
  {path:'/katame-waza/osaekomi-waza',screen:'category',category:'katame',group:'osaekomi-waza',parent:'/katame-waza'},
  {path:'/basics/belt',screen:'lesson',category:'basics',lesson:'belt',parent:'/basics'},
  {path:'/basics/hindu-push-up',screen:'lesson',category:'basics',lesson:'baemilgi',parent:'/basics'},

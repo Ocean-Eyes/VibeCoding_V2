@@ -1,57 +1,115 @@
-const {chromium}=require(process.argv[2]||'playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
-(async()=>{const browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
-try{fs.mkdirSync('.test-output/ground',{recursive:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
-await page.addInitScript(()=>{window.qaGroundPhase=-1;window.qaGroundId='ude-garami';const Native=Worker;window.Worker=class extends Native{postMessage(d,t){if(d.type==='frame'){d.phase=window.qaGroundPhase;d.id=window.qaGroundId;}super.postMessage(d,t)}}});
-const fixture=fs.readFileSync('tests/ground-fixture.mjs','utf8').replace('export function','function');
-await page.route('**/src/tracker.js*',r=>r.fulfill({contentType:'text/javascript',body:fixture+`;
-self.onmessage=({data})=>{if(data.type==='init')self.postMessage({type:'ready'});if(data.type==='frame'){const aspect=data.bitmap.height/data.bitmap.width;data.bitmap.close();const f=data.phase<0?{points:null,hands:[]}:groundFixture(data.id,data.phase,aspect);self.postMessage({type:'result',...f,time:data.time});}};`}));
-const base=process.env.SITE_URL||'http://localhost:5173/dist';
-const publishedScenes=[
- // ['ude-garami','kansetsu-waza','kansetsu','팔얽어비틀기'],
- ['kesa-gatame','osaekomi-waza','osaekomi','곁누르기']
-];
-for(const [id,group,menuGroup,name]of publishedScenes){
- await page.goto(base+'/katame-waza/'+group);
- await page.locator('[data-group="'+menuGroup+'"]').click();
- await page.locator('#tech-list [data-lesson]').filter({hasText:name}).click();
- await page.locator('#start').click();
- await page.waitForURL(url=>url.pathname.endsWith('/'+group+'/'+id));
- await page.locator('#ground-scene').waitFor();
- assert((await page.locator('#throw-screen h1').innerText()).includes(name));
- if(id==='ude-garami'){
-  await page.locator('#ground-reset').click();
-  await page.waitForFunction(()=>{const scene=document.querySelector('#ground-scene');return scene.dataset.resting==='true'&&Number(scene.style.opacity)>.95;});
-  for(const view of ['top','angle']){
-   await page.locator('[data-ground-view="'+view+'"]').click();
-   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-   await page.locator('#ground-scene').screenshot({path:'.test-output/ground/ude-garami-rest-'+view+'.png'});
+const {chromium}=require(process.argv[2]||'playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+
+const base=process.env.SITE_URL||'http://127.0.0.1:5173/dist';
+const holds='/katame-waza/osaekomi-waza';
+const ids=['kesa-gatame','kuzure-kesa-gatame','yoko-shiho-gatame','tate-shiho-gatame'];
+const removed='#ground-play,#ground-guide,#ground-demo-controls,#ground-demo-panel,[data-ground-view]';
+const out='.test-output/holds-static';
+
+async function feed(page,targets,swap=false){
+ await page.evaluate(({targets,swap})=>{
+  const area=document.querySelector('#ground-scene').getBoundingClientRect();
+  const hands=targets.map(({x,y})=>{
+   const point=(dx,dy)=>({x:1-(x+dx)/area.width,y:(y+dy)/area.height,z:0,visibility:1});
+   const size=area.height*.04,hand=[point(0,size)];
+   for(let i=1;i<=4;i++)hand.push(point(-size*.28*i,size*.04*i));
+   for(let i=0;i<4;i++){
+    const offset=(i-1.5)*size*.28;
+    hand.push(point(offset,0),point(offset,-size*.55),point(offset,-size*.6),point(offset,-size*.31));
+   }
+   return hand;
+  });
+  const points=Array(33).fill(null);
+  if(hands.length===2){
+   points[15]=hands[swap?1:0][0];
+   points[16]=hands[swap?0:1][0];
   }
-  await page.waitForFunction(()=>{const scene=document.querySelector('#ground-scene');return scene.dataset.resting==='false'&&Number(scene.dataset.time)>0;});
- }
- const pixels=await page.locator('#ground-scene').evaluate(c=>c.toDataURL());await page.waitForTimeout(6000);assert.notEqual(await page.locator('#ground-scene').evaluate(c=>c.toDataURL()),pixels);
- await page.locator('#ground-play').click();await page.screenshot({path:'.test-output/ground/'+id+'-demo.png',fullPage:true});
- const renderedViews=new Set();
- for(const view of ['top','side','angle']){
-  const button=page.locator('[data-ground-view="'+view+'"]');
-  await button.click();assert.equal(await button.getAttribute('aria-pressed'),'true');
-  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  renderedViews.add(await page.locator('#ground-scene').evaluate(c=>c.toDataURL()));
-  await page.locator('#ground-scene').screenshot({path:'.test-output/ground/'+id+'-'+view+'.png'});
- }
- assert.equal(renderedViews.size,3,'every view must repaint the paused scene');
- await page.evaluate(id=>{window.qaGroundId=id;window.qaGroundPhase=-1},id);
- await page.locator('#ground-start').click();await page.waitForFunction(()=>document.querySelector('#throw-screen').dataset.groundReady==='true');
- await page.waitForTimeout(2300);assert.equal(await page.locator('#throw-screen').getAttribute('data-ground-stage'),'0');
- if(id==='kesa-gatame'){assert.equal(await page.locator('#ground-scene').isVisible(),false);assert.equal(await page.locator('#ground-guide').isVisible(),true);const a=await page.locator('#ground-guide').boundingBox(),b=await page.locator('.ground-stage').boundingBox();assert(a.x>b.x+b.width/2&&a.y>b.y+b.height/2);}
- await page.screenshot({path:'.test-output/ground/'+id+'-practice.png',fullPage:true});
- await page.evaluate(()=>window.qaGroundPhase=0);await page.waitForFunction(()=>document.querySelector('#throw-screen').dataset.groundStage==='1');
- if(id==='ude-garami'){await page.evaluate(()=>window.qaGroundPhase=2);await page.waitForTimeout(2300);assert.equal(await page.locator('#throw-screen').getAttribute('data-ground-done'),'false');
- await page.evaluate(()=>window.qaGroundPhase=1);await page.waitForFunction(()=>document.querySelector('#throw-screen').dataset.groundUnder==='true');await page.evaluate(()=>window.qaGroundPhase=2);}
- if(id==='ude-garami'){await page.waitForFunction(()=>document.querySelector('#throw-screen').dataset.groundStage==='2');await page.waitForTimeout(1800);assert.equal(await page.locator('#throw-screen').getAttribute('data-ground-done'),'false');await page.evaluate(()=>window.qaGroundPhase=3);}
- await page.waitForFunction(()=>document.querySelector('#throw-screen').dataset.groundDone==='true');assert.equal(await page.locator('#ground-score').innerText(),'Perfect');
- await page.locator('#ground-reset').click();await page.evaluate(()=>window.qaGroundPhase=-1);await page.waitForFunction(()=>document.querySelector('#throw-screen').dataset.groundStage==='0');
- await page.locator('#ground-play').click();await page.waitForFunction(()=>!document.querySelector('#ground-video').srcObject&&document.querySelector('#throw-screen').dataset.groundDemo==='true');
+  window.groundFixture={hands,points};
+ },{targets,swap});
 }
-await page.setViewportSize({width:390,height:844});await page.goto(base+'/katame-waza/osaekomi-waza/kesa-gatame?lang=en');await page.locator('#ground-start').waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);assert.equal(/[가-힣]/.test(await page.locator('#throw-screen').innerText()),false);await page.screenshot({path:'.test-output/ground/mobile-en.png',fullPage:true});
-assert.deepEqual(errors,[]);console.log('PASS: categories, routes, animated 3D/views, camera entry, fixed kesa 2D guide, ordered grips/poses, completion/reset, stream cleanup and mobile English (synthetic landmarks).');
-}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+
+function waitForHands(page,live,matched){
+ return page.waitForFunction(([live,matched])=>{
+  const {liveHands,matched:score}=document.querySelector('#ground-hands').dataset;
+  return Number(liveHands)===live&&Number(score)===matched;
+ },[live,matched]);
+}
+
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true,args:[
+  '--use-angle=swiftshader','--enable-unsafe-swiftshader',
+  '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--disable-background-timer-throttling',
+ ]});
+ try{
+  fs.mkdirSync(out,{recursive:true});
+  const page=await browser.newPage({viewport:{width:1440,height:960},permissions:['camera'],reducedMotion:'reduce'});
+  page.setDefaultTimeout(12000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+   window.groundFixture={hands:[],points:null};
+   const NativeWorker=window.Worker;
+   window.Worker=class extends NativeWorker{
+    postMessage(data,transfer){
+     if(data.type==='frame')data.fixture=window.groundFixture;
+     super.postMessage(data,transfer);
+    }
+   };
+  });
+  await page.route('**/src/tracker.js*',route=>route.fulfill({contentType:'text/javascript',body:`
+   self.onmessage=({data})=>{
+    if(data.type==='init')postMessage({type:'ready'});
+    if(data.type==='frame'){data.bitmap.close();postMessage({type:'result',time:data.time,...data.fixture});}
+   };
+  `}));
+  await page.goto(base+holds,{waitUntil:'domcontentloaded'});
+  await page.locator('[data-group=osaekomi]').click();
+  assert.equal(await page.locator('#tech-list [data-lesson]').count(),ids.length);
+  await page.locator('#start').click();
+  await page.waitForURL('**/'+ids[0]);
+  for(const width of [1440,390]){
+   await page.setViewportSize({width,height:960});
+   for(const id of ids){
+    const lang=width===390?'en':'ko';
+    assert((await page.goto(base+holds+'/'+id+'?lang='+lang,{waitUntil:'domcontentloaded'})).ok(),id);
+    const scene=page.locator('#ground-scene');
+    await page.waitForFunction(()=>Boolean(document.querySelector('#ground-hands')?.dataset.targets));
+    assert.equal(await page.locator(removed).count(),0,id);
+    assert.equal(await scene.getAttribute('data-time'),'0.0000',id);
+    assert.equal(await scene.getAttribute('data-resting'),'true',id);
+    assert.equal(await page.locator('#ground-targets li').count(),2,id);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),id);
+    await page.screenshot({path:`${out}/${id}-${width}.png`,fullPage:true});
+    if(width===390)continue;
+    const initial=await scene.evaluate(canvas=>canvas.toDataURL());
+    const targets=await page.locator('#ground-hands').evaluate(element=>JSON.parse(element.dataset.targets));
+    await page.locator('#ground-start').click();
+    await page.locator('#ground-countdown').waitFor();
+    await feed(page,targets,true);
+    await waitForHands(page,2,0);
+    await page.locator('#ground-countdown').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#ground-hold').evaluate(element=>element.value),0,id);
+    await feed(page,[]);
+    await waitForHands(page,0,0);
+    await page.locator('#ground-reset').click();
+    await feed(page,targets);
+    await waitForHands(page,2,2);
+    await page.waitForFunction(()=>document.querySelector('#ground-hold').value===1);
+    assert.equal(await page.locator('#ground-score').innerText(),'2/2',id);
+    const active=await scene.evaluate(canvas=>canvas.toDataURL());
+    assert(active===initial,id+': the partner frame changed');
+    await page.locator('#ground-stop').click();
+    await waitForHands(page,0,0);
+    assert(await page.locator('#ground-video').evaluate(element=>element.srcObject===null),id);
+    assert.equal(await scene.getAttribute('data-time'),'0.0000',id);
+    console.log(id+': static partner, camera hold and stop');
+   }
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Four practice-only lessons verified at desktop and mobile widths');
+ }finally{
+  await browser.close();
+ }
+})().catch(error=>{console.error(error);process.exitCode=1;});
